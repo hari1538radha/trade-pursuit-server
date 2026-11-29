@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { subscribe, snapshot, status } from '../lib/terminal/hub.js';
-import { history, macro, cot, breadth, equity, calendar } from '../lib/terminal/data.js';
+import { history, macro, cot, breadth, equity, calendar, bars } from '../lib/terminal/data.js';
+import { US_STOCKS, IN_STOCKS, WORLD } from '../lib/terminal/universe.js';
 
 // Everything under /api/terminal is admin-only (see app.js)
 const r = Router();
@@ -23,4 +24,6 @@ r.get('/cot', send(() => cot()));
 r.get('/breadth', send(async (req) => breadth(req.query.basket === 'in' ? 'in' : 'us')));
 r.get('/equity', send((req) => equity(req.query.symbol)));
 r.get('/calendar', send(() => calendar()));
+r.get('/bars', send((req) => bars(req.query.symbol, req.query.interval || '1d', req.query.years)));
+r.get('/universe', (req, res) => res.json({ world: WORLD, us: US_STOCKS, in: IN_STOCKS }));
 export default r;

@@ -7,8 +7,12 @@ export const WORLD = [
   ['^NSEI', 'NIFTY 50', 'India'], ['^BSESN', 'SENSEX', 'India'], ['^NSEBANK', 'Bank NIFTY', 'India'], ['^CNXIT', 'NIFTY IT', 'India'], ['^NSEMDCP50', 'NIFTY Midcap 50', 'India'], ['^INDIAVIX', 'India VIX', 'India'],
   ['^STOXX50E', 'Euro Stoxx 50', 'Europe'], ['^GDAXI', 'DAX', 'Europe'], ['^FTSE', 'FTSE 100', 'Europe'], ['^FCHI', 'CAC 40', 'Europe'],
   ['^N225', 'Nikkei 225', 'Asia'], ['^HSI', 'Hang Seng', 'Asia'], ['000001.SS', 'Shanghai Composite', 'Asia'], ['^KS11', 'KOSPI', 'Asia'], ['^TWII', 'Taiwan', 'Asia'], ['^AXJO', 'ASX 200', 'Asia'],
+  ['^GSPTSE', 'S&P/TSX (Canada)', 'Americas'], ['^BVSP', 'Bovespa (Brazil)', 'Americas'], ['^MXX', 'IPC (Mexico)', 'Americas'], ['^MERV', 'Merval (Argentina)', 'Americas'],
+  ['FTSEMIB.MI', 'FTSE MIB (Italy)', 'Europe'], ['^IBEX', 'IBEX 35 (Spain)', 'Europe'], ['^AEX', 'AEX (Netherlands)', 'Europe'], ['^SSMI', 'SMI (Switzerland)', 'Europe'], ['^OMX', 'OMX 30 (Sweden)', 'Europe'], ['^BFX', 'BEL 20 (Belgium)', 'Europe'], ['^ATX', 'ATX (Austria)', 'Europe'],
+  ['399001.SS', 'Shenzhen Component', 'Asia'], ['^STI', 'Straits Times (Singapore)', 'Asia'], ['^JKSE', 'Jakarta Composite', 'Asia'], ['^KLSE', 'KLCI (Malaysia)', 'Asia'], ['^SET.BK', 'SET (Thailand)', 'Asia'], ['PSEI.PS', 'PSEi (Philippines)', 'Asia'], ['^NZ50', 'NZX 50 (New Zealand)', 'Asia'],
+  ['^TA125.TA', 'TA-125 (Israel)', 'MEA'], ['^TASI.SR', 'Tadawul (Saudi Arabia)', 'MEA'], ['XU100.IS', 'BIST 100 (Turkey)', 'MEA'], ['^CASE30', 'EGX 30 (Egypt)', 'MEA'], ['^J203.JO', 'JSE All Share (South Africa)', 'MEA'],
   ['^IRX', 'US 13-week T-bill yield', 'Rates'], ['^FVX', 'US 5-year yield', 'Rates'], ['^TNX', 'US 10-year yield', 'Rates'], ['^TYX', 'US 30-year yield', 'Rates'], ['ZN=F', '10-year T-note futures', 'Rates'],
-  ['DX-Y.NYB', 'US dollar index (DXY)', 'FX'], ['EURUSD=X', 'EUR/USD', 'FX'], ['USDJPY=X', 'USD/JPY', 'FX'], ['GBPUSD=X', 'GBP/USD', 'FX'], ['USDINR=X', 'USD/INR', 'FX'], ['USDCNY=X', 'USD/CNY', 'FX'], ['AUDUSD=X', 'AUD/USD', 'FX'], ['USDCHF=X', 'USD/CHF', 'FX'],
+  ['DX-Y.NYB', 'US dollar index (DXY)', 'FX'], ['EURUSD=X', 'EUR/USD', 'FX'], ['USDJPY=X', 'USD/JPY', 'FX'], ['GBPUSD=X', 'GBP/USD', 'FX'], ['USDINR=X', 'USD/INR', 'FX'], ['USDCNY=X', 'USD/CNY', 'FX'], ['AUDUSD=X', 'AUD/USD', 'FX'], ['USDCHF=X', 'USD/CHF', 'FX'], ['USDCAD=X', 'USD/CAD', 'FX'], ['USDMXN=X', 'USD/MXN', 'FX'], ['USDBRL=X', 'USD/BRL', 'FX'], ['USDKRW=X', 'USD/KRW', 'FX'], ['USDSGD=X', 'USD/SGD', 'FX'], ['USDZAR=X', 'USD/ZAR', 'FX'], ['AUDJPY=X', 'AUD/JPY', 'FX'],
   ['GC=F', 'Gold', 'Commodities'], ['SI=F', 'Silver', 'Commodities'], ['CL=F', 'WTI crude', 'Commodities'], ['BZ=F', 'Brent crude', 'Commodities'], ['NG=F', 'Natural gas', 'Commodities'], ['HG=F', 'Copper', 'Commodities'], ['PL=F', 'Platinum', 'Commodities'], ['ZW=F', 'Wheat', 'Commodities'], ['ZC=F', 'Corn', 'Commodities'], ['ZS=F', 'Soybeans', 'Commodities'],
   ['BTC-USD', 'Bitcoin', 'Crypto'], ['ETH-USD', 'Ether', 'Crypto'],
   ['^VIX', 'VIX (S&P 500 30-day)', 'Volatility'], ['^VIX9D', 'VIX 9-day', 'Volatility'], ['^VIX3M', 'VIX 3-month', 'Volatility'], ['^VVIX', 'VVIX (vol of VIX)', 'Volatility'], ['^VXN', 'Nasdaq 100 volatility', 'Volatility'], ['^MOVE', 'MOVE (bond volatility)', 'Volatility'],
@@ -37,13 +41,37 @@ export const IN_SECTORS = [
   ['^CNXINFRA', 'Infrastructure', 'Government capex, rates'], ['^CNXMEDIA', 'Media', 'Ad spending, consumer demand'],
 ];
 
-// Breadth baskets: large, liquid names standing in for the full indices
-export const US_BASKET = `AAPL MSFT NVDA AMZN GOOGL META AVGO TSLA BRK-B JPM LLY V UNH XOM MA COST HD PG JNJ WMT NFLX ABBV BAC CRM ORCL CVX KO MRK AMD PEP
-TMO LIN ADBE ACN MCD CSCO ABT WFC IBM GE DHR PM TXN QCOM CAT INTU NOW VZ AMGN ISRG DIS GS CMCSA PFE SPGI AXP UBER RTX NEE T LOW BKNG HON UNP AMAT PGR MS
-BLK COP ETN SYK ELV SCHW BSX C LMT ADP VRTX MDT PLD MU DE CB ADI LRCX PANW REGN MMC KLAC SBUX BX GILD BMY SO MO ICE CI TMUS`.split(/\s+/);
-export const IN_BASKET = `RELIANCE HDFCBANK ICICIBANK INFY TCS BHARTIARTL ITC LT SBIN AXISBANK KOTAKBANK HINDUNILVR BAJFINANCE M&M SUNPHARMA MARUTI HCLTECH NTPC TATAMOTORS
-POWERGRID ULTRACEMCO TITAN ASIANPAINT BAJAJFINSV NESTLEIND ONGC ADANIENT ADANIPORTS JSWSTEEL TATASTEEL COALINDIA WIPRO TECHM GRASIM HINDALCO CIPLA DRREDDY
-BRITANNIA EICHERMOT HEROMOTOCO BAJAJ-AUTO APOLLOHOSP TATACONSUM SBILIFE HDFCLIFE INDUSINDBK SHRIRAMFIN BEL TRENT ETERNAL`.split(/\s+/).map((s) => `${s}.NS`);
+// Index constituents for breadth and heat maps: [symbol, name, sector, approximate market cap in US$ bn]
+// Sizes are approximate and only set the tile size in the heat map.
+export const US_STOCKS = `AAPL|Apple|Technology|3500 MSFT|Microsoft|Technology|3800 NVDA|Nvidia|Technology|4300 AMZN|Amazon|Consumer discretionary|2400 GOOGL|Alphabet|Communication|2900
+META|Meta|Communication|1800 AVGO|Broadcom|Technology|1600 TSLA|Tesla|Consumer discretionary|1400 BRK-B|Berkshire Hathaway|Financials|1050 JPM|JPMorgan|Financials|850
+LLY|Eli Lilly|Healthcare|800 V|Visa|Financials|650 UNH|UnitedHealth|Healthcare|300 XOM|Exxon Mobil|Energy|470 MA|Mastercard|Financials|520 COST|Costco|Consumer staples|410
+HD|Home Depot|Consumer discretionary|380 PG|Procter & Gamble|Consumer staples|360 JNJ|Johnson & Johnson|Healthcare|450 WMT|Walmart|Consumer staples|820 NFLX|Netflix|Communication|480
+ABBV|AbbVie|Healthcare|400 BAC|Bank of America|Financials|380 CRM|Salesforce|Technology|230 ORCL|Oracle|Technology|650 CVX|Chevron|Energy|300 KO|Coca-Cola|Consumer staples|300
+MRK|Merck|Healthcare|220 AMD|AMD|Technology|380 PEP|PepsiCo|Consumer staples|200 TMO|Thermo Fisher|Healthcare|200 LIN|Linde|Materials|215 ADBE|Adobe|Technology|150
+ACN|Accenture|Technology|160 MCD|McDonald's|Consumer discretionary|215 CSCO|Cisco|Technology|275 ABT|Abbott|Healthcare|230 WFC|Wells Fargo|Financials|270 IBM|IBM|Technology|270
+GE|GE Aerospace|Industrials|300 DHR|Danaher|Healthcare|150 PM|Philip Morris|Consumer staples|250 TXN|Texas Instruments|Technology|165 QCOM|Qualcomm|Technology|180
+CAT|Caterpillar|Industrials|250 INTU|Intuit|Technology|185 NOW|ServiceNow|Technology|190 VZ|Verizon|Communication|175 AMGN|Amgen|Healthcare|160 ISRG|Intuitive Surgical|Healthcare|170
+DIS|Disney|Communication|200 GS|Goldman Sachs|Financials|240 CMCSA|Comcast|Communication|120 PFE|Pfizer|Healthcare|140 SPGI|S&P Global|Financials|160 AXP|American Express|Financials|230
+UBER|Uber|Industrials|200 RTX|RTX|Industrials|220 NEE|NextEra Energy|Utilities|150 T|AT&T|Communication|200 LOW|Lowe's|Consumer discretionary|140 BKNG|Booking|Consumer discretionary|170
+HON|Honeywell|Industrials|135 UNP|Union Pacific|Industrials|135 AMAT|Applied Materials|Technology|150 PGR|Progressive|Financials|140 MS|Morgan Stanley|Financials|230
+BLK|BlackRock|Financials|170 COP|ConocoPhillips|Energy|115 ETN|Eaton|Industrials|140 SYK|Stryker|Healthcare|145 ELV|Elevance Health|Healthcare|75 SCHW|Charles Schwab|Financials|170
+BSX|Boston Scientific|Healthcare|150 C|Citigroup|Financials|180 LMT|Lockheed Martin|Industrials|110 ADP|ADP|Industrials|120 VRTX|Vertex|Healthcare|110 MDT|Medtronic|Healthcare|120
+PLD|Prologis|Real estate|105 MU|Micron|Technology|180 DE|Deere|Industrials|130 CB|Chubb|Financials|110 ADI|Analog Devices|Technology|115 LRCX|Lam Research|Technology|170
+PANW|Palo Alto Networks|Technology|130 REGN|Regeneron|Healthcare|65 MMC|Marsh McLennan|Financials|100 KLAC|KLA|Technology|130 SBUX|Starbucks|Consumer discretionary|95
+BX|Blackstone|Financials|200 GILD|Gilead|Healthcare|145 BMY|Bristol-Myers Squibb|Healthcare|95 SO|Southern Co|Utilities|100 MO|Altria|Consumer staples|100 ICE|Intercontinental Exchange|Financials|95
+CI|Cigna|Healthcare|80 TMUS|T-Mobile|Communication|260`.trim().split(/\s+(?=[A-Z0-9&-]+\|)/).map((x) => { const [s, n, sec, cap] = x.split('|'); return [s, n, sec, +cap]; });
+export const IN_STOCKS = `RELIANCE|Reliance Industries|Energy|230 HDFCBANK|HDFC Bank|Financials|175 ICICIBANK|ICICI Bank|Financials|115 INFY|Infosys|IT|75 TCS|TCS|IT|130
+BHARTIARTL|Bharti Airtel|Telecom|140 ITC|ITC|FMCG|60 LT|Larsen & Toubro|Capital goods|60 SBIN|State Bank of India|Financials|90 AXISBANK|Axis Bank|Financials|40
+KOTAKBANK|Kotak Mahindra Bank|Financials|50 HINDUNILVR|Hindustan Unilever|FMCG|65 BAJFINANCE|Bajaj Finance|Financials|70 M&M|Mahindra & Mahindra|Auto|50 SUNPHARMA|Sun Pharma|Pharma|45
+MARUTI|Maruti Suzuki|Auto|55 HCLTECH|HCL Tech|IT|50 NTPC|NTPC|Power|40 TATAMOTORS|Tata Motors|Auto|30 POWERGRID|Power Grid|Power|33 ULTRACEMCO|UltraTech Cement|Materials|42
+TITAN|Titan|Consumer|38 ASIANPAINT|Asian Paints|Materials|28 BAJAJFINSV|Bajaj Finserv|Financials|38 NESTLEIND|Nestle India|FMCG|28 ONGC|ONGC|Energy|37 ADANIENT|Adani Enterprises|Metals & mining|33
+ADANIPORTS|Adani Ports|Capital goods|35 JSWSTEEL|JSW Steel|Metals & mining|30 TATASTEEL|Tata Steel|Metals & mining|24 COALINDIA|Coal India|Energy|28 WIPRO|Wipro|IT|32 TECHM|Tech Mahindra|IT|18
+GRASIM|Grasim|Materials|22 HINDALCO|Hindalco|Metals & mining|18 CIPLA|Cipla|Pharma|14 DRREDDY|Dr Reddy's|Pharma|13 BRITANNIA|Britannia|FMCG|15 EICHERMOT|Eicher Motors|Auto|19
+HEROMOTOCO|Hero MotoCorp|Auto|11 BAJAJ-AUTO|Bajaj Auto|Auto|28 APOLLOHOSP|Apollo Hospitals|Pharma|12 TATACONSUM|Tata Consumer|FMCG|13 SBILIFE|SBI Life|Financials|21 HDFCLIFE|HDFC Life|Financials|18
+INDUSINDBK|IndusInd Bank|Financials|8 SHRIRAMFIN|Shriram Finance|Financials|14 BEL|Bharat Electronics|Capital goods|32 TRENT|Trent|Consumer|22 ETERNAL|Eternal (Zomato)|Consumer|32`.trim().split(/\s+(?=[A-Z0-9&-]+\|)/).map((x) => { const [s, n, sec, cap] = x.split('|'); return [`${s}.NS`, n, sec, +cap]; });
+export const US_BASKET = US_STOCKS.map((x) => x[0]);
+export const IN_BASKET = IN_STOCKS.map((x) => x[0]);
 
 // FRED series for the macro dashboard: id -> [name, section, unit, how to show, days until public, which direction is "hot"]
 // show: level | yoy (% change on a year) | mom (% change on the previous value) | diff (change on the previous value)

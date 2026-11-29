@@ -1,13 +1,15 @@
 // Live hub for the Terminal. While at least one Terminal is open it keeps the quote board
 // and the headline feed fresh, and pushes only what changed to every open Terminal over a
 // streamed HTTP response (server-sent events). Nothing polls when nobody is watching.
-import { WORLD, US_SECTORS, STYLE, IN_SECTORS, FEEDS } from './universe.js';
+import { WORLD, US_SECTORS, STYLE, IN_SECTORS, FEEDS, US_STOCKS, IN_STOCKS } from './universe.js';
 import { yget, sparkUrl, chartUrl, quotesFromSpark, quoteFromChart, budget } from './yahoo.js';
 import { parseRss } from '../macro/index.js';
 
-const NAMES = new Map([...IN_SECTORS.map(([s, n]) => [s, `NIFTY ${n}`]), ...US_SECTORS, ...STYLE, ...WORLD].map(([s, n]) => [s, n])); // the monitor's names win
-const GROUP = new Map(WORLD.map(([s, , g]) => [s, g]));
-export const LIVE_SYMBOLS = [...new Set([...WORLD.map((w) => w[0]), ...US_SECTORS.map((x) => x[0]), ...STYLE.map((x) => x[0]), ...IN_SECTORS.map((x) => x[0])])];
+const NAMES = new Map([...US_STOCKS, ...IN_STOCKS, ...IN_SECTORS.map(([s, n]) => [s, `NIFTY ${n}`]), ...US_SECTORS, ...STYLE, ...WORLD].map(([s, n]) => [s, n])); // the monitor's names win
+const STOCK = new Set([...US_STOCKS, ...IN_STOCKS].map((x) => x[0])); // index constituents: streamed without sparklines to keep updates small
+const GROUP = new Map([...US_STOCKS.map(([s]) => [s, 'US stocks']), ...IN_STOCKS.map(([s]) => [s, 'India stocks']), ...US_SECTORS.map(([s]) => [s, 'US sectors']), ...IN_SECTORS.map(([s]) => [s, 'India sectors']), ...STYLE.map(([s]) => [s, 'Style']), ...WORLD.map(([s, , g]) => [s, g])]);
+const SECTOR = new Map([...US_STOCKS, ...IN_STOCKS].map(([s, , sec]) => [s, sec]));
+export const LIVE_SYMBOLS = [...new Set([...WORLD.map((w) => w[0]), ...US_SECTORS.map((x) => x[0]), ...STYLE.map((x) => x[0]), ...IN_SECTORS.map((x) => x[0]), ...STOCK])];
 const TAPE = ['^GSPC', '^NDX', '^DJI', '^NSEI', '^BSESN', '^NSEBANK', '^GDAXI', '^FTSE', '^N225', '^HSI', 'GC=F', 'SI=F', 'CL=F', 'DX-Y.NYB', 'EURUSD=X', 'USDJPY=X', 'USDINR=X', '^TNX', '^VIX', 'BTC-USD'];
 
 const SINGLE = (() => {
@@ -39,7 +41,7 @@ function merge(list) {
   const changed = [];
   for (const q of list) {
     const prev = state.quotes.get(q.s);
-    const next = { ...q, n: NAMES.get(q.s) || q.name || q.s, g: GROUP.get(q.s) || null, at: Date.now() };
+    const next = { ...q, n: NAMES.get(q.s) || q.name || q.s, g: GROUP.get(q.s) || null, at: Date.now(), ...(STOCK.has(q.s) && { spark: undefined, sec: SECTOR.get(q.s) }) };
     state.quotes.set(q.s, next);
     if (!prev || prev.p !== next.p || prev.pc !== next.pc || prev.t !== next.t) changed.push(next);
   }

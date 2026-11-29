@@ -8,6 +8,7 @@ import { breadthFrom, parseAuctions } from '../src/lib/terminal/data.js';
 const ok = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
 
 test('terminal: Yahoo quote parsers', () => {
+  { const y = quoteFromChart('AAPL', { chart: { result: [{ meta: { regularMarketPrice: 200, chartPreviousClose: 198, regularMarketVolume: 51e6, regularMarketDayHigh: 201, regularMarketDayLow: 197 }, timestamp: [1], indicators: { quote: [{ close: [200] }] } }] } }); assert.equal(y.vol, 51e6); assert.equal(y.hi, 201); assert.equal(y.lo, 197); }
   // v8 spark map shape
   const v8 = quotesFromSpark({ AAPL: { symbol: 'AAPL', timestamp: [1, 2, 3], close: [100, null, 102], chartPreviousClose: 98 } });
   assert.equal(v8.length, 1);
@@ -101,4 +102,35 @@ test('terminal: breadth from a basket and Treasury auctions', () => {
   assert.equal(b.at(-1).adLine - b.at(-2).adLine, 1);
   const a = parseAuctions([{ securityType: 'Note', securityTerm: '10-Year', auctionDate: '2026-11-10T00:00:00', highYield: '4.125', bidToCoverRatio: '2.51', offeringAmount: '42000000000' }, { foo: 1 }]);
   assert.deepEqual(a, [{ type: 'Note', term: '10-Year', date: '2026-11-10', issue: '', cusip: undefined, highYield: 4.125, bidToCover: 2.51, amount: 42000000000, indirect: null, total: null, tips: false }]);
+});
+
+test('terminal: constituents stream without sparklines; candles endpoint validates and parses', async () => {
+  const { US_STOCKS, IN_STOCKS } = await import('../src/lib/terminal/universe.js');
+  assert.equal(US_STOCKS.length, 98);
+  assert.equal(IN_STOCKS.length, 50);
+  assert.ok(US_STOCKS.every(([s, n, sec, cap]) => s && n && sec && cap > 0));
+  assert.ok(IN_STOCKS.every(([s]) => s.endsWith('.NS')));
+  _resetYahoo(); hub._resetHub();
+  hub._setFetch(async (url) => (url.includes('/spark') ? ok(Object.fromEntries(new URL(url).searchParams.get('symbols').split(',').map((s) => [s, { symbol: s, timestamp: [1, 2], close: [10, 11], chartPreviousClose: 10 }]))) : ok('<rss></rss>')));
+  assert.ok(hub.LIVE_SYMBOLS.includes('AAPL') && hub.LIVE_SYMBOLS.includes('RELIANCE.NS') && hub.LIVE_SYMBOLS.includes('^BVSP'));
+  let got = [];
+  for (let i = 0; i < 30 && !got.some((q) => q.s === 'AAPL'); i++) got = got.concat(await hub.step());
+  const aapl = got.find((q) => q.s === 'AAPL'), spx = hub.snapshot().quotes.find((q) => q.s === '^GSPC');
+  assert.equal(aapl.n, 'Apple');
+  assert.equal(aapl.spark, undefined);
+  assert.equal(spx.spark.length, 2);
+  assert.equal(aapl.g, 'US stocks');
+  assert.equal(aapl.sec, 'Technology');
+  assert.equal(spx.g, 'US');
+  assert.equal(spx.sec, undefined);
+  hub._resetHub();
+  const { bars, _setFetch, _resetData } = await import('../src/lib/terminal/data.js');
+  _resetData();
+  await assert.rejects(bars('AAPL', '5m'), /interval must be/);
+  await assert.rejects(bars('A A', '1d'), /valid symbol/);
+  _setFetch(async () => ok({ chart: { result: [{ meta: { regularMarketPrice: 5 }, timestamp: Array.from({ length: 10 }, (_, i) => 1764000000 + i * 900), indicators: { quote: [{ open: Array(10).fill(1), high: Array(10).fill(2), low: Array(10).fill(0.5), close: Array(10).fill(1.5), volume: Array(10).fill(100) }] } }] } }));
+  const b = await bars('AAPL', '15m');
+  assert.equal(b.bars.length, 10);
+  assert.equal(b.bars[0][0], 1764000000000);
+  _resetData();
 });

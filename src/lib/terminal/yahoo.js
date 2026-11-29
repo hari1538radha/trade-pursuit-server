@@ -52,7 +52,7 @@ export function quoteFromChart(sym, json) {
   const p = yieldFix(sym, fin(m.regularMarketPrice) ? m.regularMarketPrice : spark.at(-1)?.[1]);
   const pc = yieldFix(sym, fin(m.chartPreviousClose) ? m.chartPreviousClose : m.previousClose);
   if (!fin(p)) throw new Error(`no price for ${sym}`);
-  return mk(sym, p, pc, (m.regularMarketTime ? m.regularMarketTime * 1000 : spark.at(-1)?.[0]) || Date.now(), spark, { cur: m.currency, name: m.shortName || m.longName, ex: m.exchangeName, type: m.instrumentType });
+  return mk(sym, p, pc, (m.regularMarketTime ? m.regularMarketTime * 1000 : spark.at(-1)?.[0]) || Date.now(), spark, { cur: m.currency, name: m.shortName || m.longName, ex: m.exchangeName, type: m.instrumentType, vol: fin(m.regularMarketVolume) ? m.regularMarketVolume : null, hi: fin(m.regularMarketDayHigh) ? m.regularMarketDayHigh : null, lo: fin(m.regularMarketDayLow) ? m.regularMarketDayLow : null });
 }
 
 /** Quotes from a spark response; accepts both the v8 map shape and the v7 { spark: { result } } shape */
@@ -63,7 +63,7 @@ export function quotesFromSpark(json) {
     (closes || []).forEach((c, i) => { if (fin(c)) spark.push([ts[i] * 1000, yieldFix(sym, c)]); });
     const p = yieldFix(sym, fin(meta.regularMarketPrice) ? meta.regularMarketPrice : spark.at(-1)?.[1]);
     if (!fin(p)) return;
-    out.push(mk(sym, p, yieldFix(sym, pc), (meta.regularMarketTime ? meta.regularMarketTime * 1000 : spark.at(-1)?.[0]) || Date.now(), spark, { cur: meta.currency, name: meta.shortName }));
+    out.push(mk(sym, p, yieldFix(sym, pc), (meta.regularMarketTime ? meta.regularMarketTime * 1000 : spark.at(-1)?.[0]) || Date.now(), spark, { cur: meta.currency, name: meta.shortName, vol: fin(meta.regularMarketVolume) ? meta.regularMarketVolume : null }));
   };
   if (json?.spark?.result) {
     for (const r of json.spark.result) {
@@ -99,6 +99,18 @@ export function dailyFromChart(json) {
   return { bars: out, meta: { symbol: m.symbol, name: m.longName || m.shortName, currency: m.currency, exchange: m.exchangeName, fullExchange: m.fullExchangeName, type: m.instrumentType, tz: m.exchangeTimezoneName, price: m.regularMarketPrice, time: m.regularMarketTime ? m.regularMarketTime * 1000 : null, high52: m.fiftyTwoWeekHigh, low52: m.fiftyTwoWeekLow } };
 }
 
+/** Intraday bars: [[t(ms), o, h, l, c, v]] */
+export function intradayFromChart(json) {
+  const res = json?.chart?.result?.[0];
+  if (!res) throw new Error(json?.chart?.error?.description || 'no data');
+  const q = res.indicators?.quote?.[0] || {}, out = [];
+  (res.timestamp || []).forEach((t, i) => {
+    const o = q.open?.[i], h = q.high?.[i], l = q.low?.[i], c = q.close?.[i];
+    if ([o, h, l, c].every((x) => fin(x) && x > 0)) out.push([t * 1000, +o.toFixed(4), +h.toFixed(4), +l.toFixed(4), +c.toFixed(4), fin(q.volume?.[i]) ? q.volume[i] : 0]);
+  });
+  const m = res.meta || {};
+  return { bars: out, meta: { symbol: m.symbol, name: m.longName || m.shortName, currency: m.currency, exchange: m.exchangeName, type: m.instrumentType, price: m.regularMarketPrice, time: m.regularMarketTime ? m.regularMarketTime * 1000 : null } };
+}
 export async function daily(sym, years = 2, fetchImpl = fetch, opts) {
   const p2 = Math.floor(Date.now() / 1000), p1 = p2 - Math.round(years * 365.25 * 86400);
   return dailyFromChart(await yget(chartUrl(sym, `interval=1d&period1=${p1}&period2=${p2}`), fetchImpl, opts));

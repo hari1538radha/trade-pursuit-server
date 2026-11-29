@@ -1,7 +1,7 @@
 // Snapshot data for the Terminal panels. Every loader caches on its own and serves its last
 // good copy (marked stale) when a source fails, so one dead source never blanks the screen.
 import { MACRO, COT, US_BASKET, IN_BASKET } from './universe.js';
-import { daily } from './yahoo.js';
+import { daily, yget, chartUrl, intradayFromChart, dailyFromChart } from './yahoo.js';
 import { parseFredCsv, toWeekly, parseCot } from '../macro/index.js';
 import { EVENTS } from '../macro/dates.js';
 import { getNews } from '../news.js';
@@ -157,6 +157,23 @@ export async function equity(symbol) {
     let fund = null, fundError = null;
     if (usListed) { try { fund = await fundamentals(sym, fetchImpl); } catch (e) { fundError = e.message; } }
     return { symbol: sym, meta: d.meta, bars: d.bars, fundamentals: fund, fundError, usListed };
+  });
+}
+
+// ── candles for the chart drawer and the chart wall ──
+const INTERVALS = { '15m': ['range=5d&interval=15m', 60e3], '1h': ['range=3mo&interval=1h', 5 * 60e3], '1d': [null, 15 * 60e3], '1wk': ['range=20y&interval=1wk', 6 * H] };
+export async function bars(symbol, interval = '1d', years = 5) {
+  const sym = String(symbol || '').trim().toUpperCase();
+  if (!/^[A-Z0-9^.\-=&_]{1,25}$/.test(sym)) throw Object.assign(new Error('Enter a valid symbol'), { status: 400 });
+  if (!INTERVALS[interval]) throw Object.assign(new Error('interval must be 15m, 1h, 1d or 1wk'), { status: 400 });
+  const [q, ttl] = INTERVALS[interval];
+  const y = Math.min(25, Math.max(1, Number(years) || 5));
+  return cached(`bars:${sym}:${interval}:${interval === '1d' ? y : ''}`, ttl, async () => {
+    const d = interval === '1d' ? await daily(sym, y, fetchImpl, { priority: true })
+      : interval === '1wk' ? dailyFromChart(await yget(chartUrl(sym, q), fetchImpl, { priority: true }))
+        : intradayFromChart(await yget(chartUrl(sym, q), fetchImpl, { priority: true }));
+    if (d.bars.length < 5) throw Object.assign(new Error(`No ${interval} data for ${sym}`), { status: 404 });
+    return { symbol: sym, interval, bars: d.bars, meta: d.meta };
   });
 }
 
