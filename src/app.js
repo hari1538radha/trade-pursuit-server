@@ -19,6 +19,7 @@ import quizRoutes from './routes/quiz.js';
 import marketRoutes from './routes/market.js';
 import adminRoutes from './routes/admin.js';
 import personalRoutes from './routes/personal.js';
+import terminalRoutes from './routes/terminal.js';
 import { getNews } from './lib/news.js';
 import { HttpError } from './lib/http.js';
 
@@ -58,6 +59,7 @@ export function createApp() {
   app.use('/api/notes', requireAuth, requireAdmin, noteRoutes);
   app.use('/api/quiz', requireAuth, requireAdmin, quizRoutes);
   app.use('/api/markets', requireAuth, rangeRoutes); // range check
+  app.use('/api/terminal', requireAuth, requireAdmin, terminalRoutes); // the Terminal (live markets workspace)
   // Economic calendar: ?week=thisweek|nextweek
   app.get('/api/news', async (req, res) => {
     try {
