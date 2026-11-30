@@ -252,61 +252,77 @@ export const _resetData = () => { cache.clear(); inflight.clear(); building.clea
 // ── currency strength: each currency against the other seven, from the USD pairs ──
 export const FX_PAIRS = [['EUR', 'EURUSD=X', true], ['GBP', 'GBPUSD=X', true], ['AUD', 'AUDUSD=X', true], ['NZD', 'NZDUSD=X', true], ['JPY', 'USDJPY=X', false], ['CHF', 'USDCHF=X', false], ['CAD', 'USDCAD=X', false]];
 export const CCYS = ['USD', ...FX_PAIRS.map((p) => p[0])];
+/** Start of the FX day (17:00 New York) that contains time t; cached per UTC day for speed */
+const nyOffCache = new Map();
+const nyOffset = (t) => {
+  const k = Math.floor(t / 864e5);
+  if (!nyOffCache.has(k)) {
+    const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).formatToParts(new Date(k * 864e5 + 12 * 3600e3)).map((x) => [x.type, x.value]));
+    nyOffCache.set(k, Date.UTC(+p.year, p.month - 1, +p.day, +p.hour, +p.minute) - (k * 864e5 + 12 * 3600e3));
+    if (nyOffCache.size > 2000) nyOffCache.clear();
+  }
+  return nyOffCache.get(k);
+};
+export function fxDayOf(t) {
+  const off = nyOffset(t), local = t + off;
+  const id = Math.floor((local - 17 * 3600e3) / 864e5);
+  return id * 864e5 + 17 * 3600e3 - off;
+}
+
 /**
  * Cumulative currency strength, like a currency-strength meter.
  * pairs: { 'EURUSD=X': [[ms, o, h, l, c, v]], ... }; from: start time (ms) of the window.
- * For every bar, each currency's move = the average log change of its price in each of the other seven
- * currencies over that bar; the line is the running total of those moves since the start, in points
- * (1 point = 0.01%). The start is the last close before `from`, so the first bar's move counts.
- * Returns { t: [ms], series: { USD: [pts...] }, last, mom1h (change over the last hour), unit: 'pts' }.
+ * Every FX day (from 17:00 New York, 03:30 IST in winter) starts again at 0 for all eight currencies.
+ * For each bar, a currency's move = the average log change of its price in each of the other seven
+ * currencies over that bar; the line is the running total of those moves since the day began, in points
+ * (1 point = 0.01%). Each day's first move is measured from the previous day's last close.
+ * Returns { t: [ms], series: { USD: [pts...] }, breaks: [point index where each day starts], days: [ms], last, mom1h, unit }.
  */
 export function currencyStrength(pairs, from, now = Date.now()) {
   const inWin = [...new Set(FX_PAIRS.flatMap(([, sym]) => (pairs[sym] || []).filter((b) => b[0] >= from).map((b) => b[0])))].sort((a, b) => a - b);
   if (inWin.length < 2) return null;
-  const times = [inWin[0] - 1, ...inWin]; // slot 0 = the baseline (last close before the window)
-  // units of each currency per US dollar, carried forward between bars
-  const units = Object.fromEntries(CCYS.map((c) => [c, []]));
-  for (const [c, sym, inv] of FX_PAIRS) {
-    const bars = (pairs[sym] || []).slice().sort((a, b) => a[0] - b[0]);
-    let k = 0, lastV = null;
-    times.forEach((t, i) => {
-      if (i === 0) { while (k < bars.length && bars[k][0] < inWin[0]) { lastV = bars[k][4]; k++; } }
-      else while (k < bars.length && bars[k][0] <= t) { lastV = bars[k][4]; k++; }
-      units[c].push(lastV == null ? null : inv ? 1 / lastV : lastV);
-    });
-    if (units[c][0] == null) units[c][0] = units[c].find((v) => v != null) ?? null; // no history before the window: start flat
-  }
-  units.USD = times.map(() => 1);
-  const have = CCYS.filter((c) => units[c].some((v) => v != null));
-  const series = Object.fromEntries(have.map((c) => [c, [0]]));
-  for (let i = 1; i < times.length; i++) {
-    for (const c of have) {
-      const steps = have.filter((x) => x !== c && [units[x][i], units[x][i - 1], units[c][i], units[c][i - 1]].every((v) => v != null))
-        .map((x) => Math.log((units[x][i] / units[c][i]) / (units[x][i - 1] / units[c][i - 1])) * 1e4);
-      const step = steps.length ? steps.reduce((a, v) => a + v, 0) / steps.length : 0;
-      series[c].push(+(series[c][i - 1] + step).toFixed(3));
-    }
-  }
-  // plot each bar at its close (open + bar length), the baseline at the first bar's open; the bar still forming at its latest time
   const gaps = inWin.slice(1).map((t, i) => t - inWin[i]).sort((a, b) => a - b), bar = gaps[Math.floor(gaps.length / 2)] || 0;
-  const plotT = [inWin[0], ...inWin.map((t) => Math.min(t + bar, Math.max(t, now)))];
-  const n = times.length - 1, hAgo = plotT.findIndex((t) => t >= plotT[n] - 3600e3);
+  // units of each currency per US dollar at the close of each bar (carried forward), plus the close just before the window
+  const units = Object.fromEntries(CCYS.map((c) => [c, []])), before = {};
+  for (const [c, sym, inv] of FX_PAIRS) {
+    const bars = (pairs[sym] || []).slice().sort((x, y) => x[0] - y[0]);
+    let k = 0, lastV = null;
+    while (k < bars.length && bars[k][0] < inWin[0]) { lastV = bars[k][4]; k++; }
+    before[c] = lastV == null ? null : inv ? 1 / lastV : lastV;
+    for (const t of inWin) { while (k < bars.length && bars[k][0] <= t) { lastV = bars[k][4]; k++; } units[c].push(lastV == null ? null : inv ? 1 / lastV : lastV); }
+    if (before[c] == null) before[c] = units[c].find((v) => v != null) ?? null; // no history before the window: start flat
+  }
+  units.USD = inWin.map(() => 1); before.USD = 1;
+  const have = CCYS.filter((c) => units[c].some((v) => v != null));
+  const at = (c, i) => (i < 0 ? before[c] : units[c][i]);
+  const t = [], series = Object.fromEntries(have.map((c) => [c, []])), breaks = [], days = [];
+  let day = null; const cum = Object.fromEntries(have.map((c) => [c, 0]));
+  for (let i = 0; i < inWin.length; i++) {
+    const d = fxDayOf(inWin[i]);
+    if (d !== day) { // a new FX day: everyone back to 0 at the roll
+      day = d; breaks.push(t.length); days.push(d);
+      t.push(Math.max(d, i ? inWin[i - 1] + bar : inWin[0]));
+      for (const c of have) { cum[c] = 0; series[c].push(0); }
+    }
+    for (const c of have) {
+      const steps = have.filter((x) => x !== c && [at(x, i), at(x, i - 1), at(c, i), at(c, i - 1)].every((v) => v != null))
+        .map((x) => Math.log((at(x, i) / at(c, i)) / (at(x, i - 1) / at(c, i - 1))) * 1e4);
+      cum[c] += steps.length ? steps.reduce((a, v) => a + v, 0) / steps.length : 0;
+      series[c].push(+cum[c].toFixed(3));
+    }
+    t.push(Math.min(inWin[i] + bar, Math.max(inWin[i], now))); // plotted at the bar's close
+  }
+  const n = t.length - 1, dayStartIdx = breaks.at(-1);
+  const hAgo = Math.max(dayStartIdx, t.findIndex((x) => x >= t[n] - 3600e3));
   return {
-    t: plotT, series, unit: 'pts',
+    t, series, breaks, days, unit: 'pts',
     last: Object.fromEntries(have.map((c) => [c, series[c][n]])),
-    mom1h: Object.fromEntries(have.map((c) => [c, +(series[c][n] - series[c][Math.max(0, hAgo)]).toFixed(3)])),
+    mom1h: Object.fromEntries(have.map((c) => [c, +(series[c][n] - series[c][hAgo]).toFixed(3)])),
   };
 }
 /** Start of the current FX day: 17:00 New York (22:00 UTC in winter, 21:00 UTC in summer) */
-export function fxDayStart(now = Date.now()) {
-  for (let back = 0; back < 48; back++) {
-    const t = Math.floor(now / 3600e3) * 3600e3 - back * 3600e3;
-    const ny = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date(t));
-    if (Number(ny) === 17) return t;
-  }
-  return now - 864e5;
-}
-const FX_WINDOWS = { '1d': ['15m', null], '5d': ['15m', 5], '1mo': ['1h', 30], '3mo': ['1h', 91] };
+export const fxDayStart = (now = Date.now()) => fxDayOf(now);
+const FX_WINDOWS = { '1d': ['15m', 1], '5d': ['15m', 5], '1mo': ['1h', 22], '3mo': ['1h', 65] }; // [bars, trading days]
 export async function fxStrength(win = '1d') {
   if (!FX_WINDOWS[win]) throw Object.assign(new Error('window must be 1d, 5d, 1mo or 3mo'), { status: 400 });
   const [tf, days] = FX_WINDOWS[win];
@@ -314,7 +330,9 @@ export async function fxStrength(win = '1d') {
     const res = await pool(FX_PAIRS.map(([, sym]) => () => bars(sym, tf)), 3);
     const pairs = {}; FX_PAIRS.forEach(([, sym], k) => { if (res[k].ok) pairs[sym] = res[k].v.bars; });
     const lastT = Math.max(...Object.values(pairs).map((b) => b.at(-1)?.[0] || 0));
-    const from = days ? lastT - days * 864e5 : fxDayStart(lastT);
+    // whole trading days only: every day on the chart starts at its own 17:00 New York roll
+    const dayStarts = [...new Set(Object.values(pairs).flatMap((b) => b.map((x) => fxDayOf(x[0]))))].sort((a, b) => a - b);
+    const from = dayStarts[Math.max(0, dayStarts.length - days)] ?? fxDayOf(lastT);
     const out = currencyStrength(pairs, from);
     if (!out) throw Object.assign(new Error('Not enough currency data yet'), { status: 503 });
     return { window: win, interval: tf, from, ...out, missing: FX_PAIRS.filter(([, sym]) => !pairs[sym]).map(([c]) => c) };

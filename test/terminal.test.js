@@ -170,27 +170,30 @@ test('terminal: daily closes from a batch spark response', () => {
 
 test('terminal: currency strength from the USD pairs', async () => {
   const { currencyStrength, fxDayStart, parseSearch } = await import('../src/lib/terminal/data.js');
-  const t0 = Date.UTC(2026, 10, 30, 0), h = 3600e3;
-  const flat = (v) => [[t0, v, v, v, v, 0], [t0 + h, v, v, v, v, 0]];
-  // EUR rises 1% against the dollar in the second bar; everything else is unchanged
-  const pairs = { 'EURUSD=X': [[t0 - h, 1.1, 1.1, 1.1, 1.1, 0], [t0, 1.1, 1.1, 1.1, 1.1, 0], [t0 + h, 1.111, 1.111, 1.111, 1.111, 0]], 'GBPUSD=X': flat(1.3), 'AUDUSD=X': flat(0.65), 'NZDUSD=X': flat(0.58), 'USDJPY=X': flat(155), 'USDCHF=X': flat(0.8), 'USDCAD=X': flat(1.4) };
-  const r = currencyStrength(pairs, t0, t0 + 10 * h);
+  const h = 3600e3, roll = Date.UTC(2026, 10, 30, 22); // 17:00 New York on 30 Nov = 03:30 IST on 1 Dec
+  const bar = (t, v) => [t, v, v, v, v, 0];
+  const flat = (v, ts) => ts.map((t) => bar(t, v));
+  // day 1: two bars before the roll; day 2: two bars after it
+  const ts = [roll - 2 * h, roll - h, roll, roll + h];
+  const eur = [bar(roll - 3 * h, 1.1), bar(roll - 2 * h, 1.1), bar(roll - h, 1.111), bar(roll, 1.111), bar(roll + h, 1.1)];
+  const others = { 'GBPUSD=X': 1.3, 'AUDUSD=X': 0.65, 'NZDUSD=X': 0.58, 'USDJPY=X': 155, 'USDCHF=X': 0.8, 'USDCAD=X': 1.4 };
+  const pairs = { 'EURUSD=X': eur, ...Object.fromEntries(Object.entries(others).map(([k, v]) => [k, flat(v, [roll - 3 * h, ...ts])])) };
+  const r = currencyStrength(pairs, roll - 2 * h, roll + 10 * h);
   assert.equal(r.unit, 'pts');
-  assert.deepEqual(r.t, [t0, t0 + h, t0 + 2 * h]); // baseline at the first bar's open, bars at their close
-  assert.equal(r.t.length, 3); // baseline + two bars
-  const up = Math.log(1.111 / 1.1) * 1e4; // ≈ 99.5 points against each of the other seven
-  assert.ok(Math.abs(r.last.EUR - up) < 1e-2, String(r.last.EUR));
-  for (const c of ['USD', 'GBP', 'JPY', 'CAD']) assert.ok(Math.abs(r.last[c] + up / 7) < 1e-2, `${c} ${r.last[c]}`);
-  assert.deepEqual(r.series.EUR.slice(0, 2), [0, 0]); // flat until EUR moves
-  // cumulative: a move that reverses comes back to zero
-  const back = { ...pairs, 'EURUSD=X': [...pairs['EURUSD=X'], [t0 + 2 * h, 1.1, 1.1, 1.1, 1.1, 0]] };
-  for (const k of Object.keys(back)) if (k !== 'EURUSD=X') back[k] = [...back[k], [t0 + 2 * h, back[k][0][4], back[k][0][4], back[k][0][4], back[k][0][4], 0]];
-  const rb = currencyStrength(back, t0, t0 + 10 * h);
-  assert.ok(Math.abs(rb.last.EUR) < 1e-2 && Math.abs(rb.series.EUR[2] - up) < 1e-2);
-  assert.ok(Math.abs(rb.mom1h.EUR + up) < 1e-2); // down over the last hour
-  // FX day starts 17:00 New York: 22:00 UTC in winter
+  assert.deepEqual(r.days, [Date.UTC(2026, 10, 29, 22), roll]);
+  assert.deepEqual(r.breaks, [0, 3]); // each day starts with a zero point
+  assert.deepEqual(r.t, [roll - 2 * h, roll - h, roll, roll, roll + h, roll + 2 * h]);
+  const up = Math.log(1.111 / 1.1) * 1e4; // EUR +1%: ≈ 99.5 points against each of the other seven
+  assert.ok(Math.abs(r.series.EUR[2] - up) < 1e-2, String(r.series.EUR[2])); // day 1 ends up
+  for (const c of Object.keys(r.series)) assert.equal(r.series[c][3], 0); // the roll resets everyone to 0
+  assert.ok(Math.abs(r.series.EUR[4]) < 1e-9); // flat first bar of day 2
+  assert.ok(Math.abs(r.last.EUR + Math.log(1.111 / 1.1) * 1e4) < 1e-2); // day 2 only counts day 2's fall
+  assert.ok(Math.abs(r.last.USD - up / 7) < 1e-2);
+  assert.ok(Math.abs(r.mom1h.EUR - r.last.EUR) < 1e-9); // last hour never reaches back past the roll
+  // FX day starts 17:00 New York: 22:00 UTC in winter, 21:00 UTC in summer
   assert.equal(new Date(fxDayStart(Date.UTC(2026, 11, 1, 9, 30))).toISOString(), '2026-11-30T22:00:00.000Z');
   assert.equal(new Date(fxDayStart(Date.UTC(2026, 6, 1, 9, 30))).toISOString(), '2026-06-30T21:00:00.000Z');
+  assert.equal(new Date(fxDayStart(Date.UTC(2026, 11, 1, 22, 30))).toISOString(), '2026-12-01T22:00:00.000Z');
   // search results keep tradable types only
   const sr = parseSearch({ quotes: [{ symbol: 'TATASTEEL.NS', shortname: 'TATA STEEL', exchDisp: 'NSE', quoteType: 'EQUITY' }, { symbol: 'X', quoteType: 'OPTION' }, { symbol: 'GC=F', shortname: 'Gold', quoteType: 'FUTURE', exchDisp: 'COMEX' }] });
   assert.deepEqual(sr.map((x) => [x.s, x.type]), [['TATASTEEL.NS', 'Stock'], ['GC=F', 'Futures']]);
