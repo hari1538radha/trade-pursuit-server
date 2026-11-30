@@ -3,6 +3,10 @@ import { config } from '../config.js';
 
 /** Usernames listed in ADMIN_USERNAMES are always admins */
 export const isAdminName = (u) => config.adminUsernames.includes(String(u || '').toLowerCase());
+/** The super admin (SUPER_ADMINS, the owner by default) */
+export const isSuperName = (u) => config.superAdmins.includes(String(u || '').toLowerCase());
+/** Effective role: superadmin > admin (by name or saved role) > user */
+export const roleFor = (u) => (isSuperName(u?.username) ? 'superadmin' : isAdminName(u?.username) ? 'admin' : u?.role === 'admin' ? 'admin' : 'user');
 
 export const DEFAULT_CHECKLIST = [
   'Have you done your high timeframe?',
@@ -18,6 +22,9 @@ const userSchema = new mongoose.Schema(
     passwordHash: { type: String, required: true, select: false },
     bio: { type: String, maxlength: 200, default: '' },
     role: { type: String, enum: ['user', 'admin'], default: 'user' },
+    // What this admin can open (journal pages, Terminal screens). Not set = everything.
+    perms: { type: [String], default: undefined },
+    accessLevel: { type: String, maxlength: 20, default: undefined },
     settings: {
       checklist: { type: [String], default: DEFAULT_CHECKLIST },
       breakEven: { type: Number, default: 0 }, // |pnl| <= this counts as break-even
@@ -32,6 +39,7 @@ const userSchema = new mongoose.Schema(
       finance: { type: mongoose.Schema.Types.Mixed, default: undefined },
       layouts: { type: mongoose.Schema.Types.Mixed, default: undefined }, // page layouts (drag & resize)
       customFirms: { type: mongoose.Schema.Types.Mixed, default: undefined }, // firms you added or edited
+      terminal: { type: mongoose.Schema.Types.Mixed, default: undefined }, // Terminal watchlists and preferences
       coach: {
         enabled: { type: Boolean, default: true },
         lookback: { type: Number, default: 5 },
@@ -62,8 +70,8 @@ userSchema.set('toJSON', {
     delete r._id;
     delete r.__v;
     delete r.passwordHash;
-    if (isAdminName(r.username)) r.role = 'admin';
-    r.role = r.role || 'user';
+    r.role = roleFor(r);
+    if (r.role !== 'admin') delete r.perms; // only admins have a list; super admins and users don't need one
     return r;
   },
 });

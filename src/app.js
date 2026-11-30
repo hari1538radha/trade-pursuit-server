@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { config } from './config.js';
-import { requireAuth, requireAdmin } from './middleware/auth.js';
+import { requireAuth, requireAdmin, requirePerm, requireAnyPerm, requirePermByPath } from './middleware/auth.js';
+import { TERMINAL_PERMS } from './lib/permissions.js';
 import { notFound, errorHandler } from './middleware/error.js';
 import authRoutes from './routes/auth.js';
 import tradeRoutes from './routes/trades.js';
@@ -54,12 +55,13 @@ export function createApp() {
   app.use('/api/accounts', requireAuth, accountRoutes);
   app.use('/api/plans', requireAuth, planRoutes);
   // Admin-only areas
-  app.use('/api/admin', requireAuth, requireAdmin, adminRoutes);
-  app.use('/api/me', requireAuth, requireAdmin, personalRoutes); // money, payouts, lifestyle (admin's own)
-  app.use('/api/notes', requireAuth, requireAdmin, noteRoutes);
-  app.use('/api/quiz', requireAuth, requireAdmin, quizRoutes);
+  // (each admin sees only the sections the super admin has given them; the super admin sees all)
+  app.use('/api/admin', requireAuth, requireAdmin, adminRoutes); // checks per route: traders / super admin
+  app.use('/api/me', requireAuth, requirePermByPath({ '/money': 'money', '/props': 'payouts', '/life': 'lifestyle' }), personalRoutes); // each admin's own money, payouts, lifestyle
+  app.use('/api/notes', requireAuth, requirePerm('notes'), noteRoutes);
+  app.use('/api/quiz', requireAuth, requirePerm('quiz'), quizRoutes);
   app.use('/api/markets', requireAuth, rangeRoutes); // range check
-  app.use('/api/terminal', requireAuth, requireAdmin, terminalRoutes); // the Terminal (live markets workspace)
+  app.use('/api/terminal', requireAuth, requireAnyPerm(TERMINAL_PERMS), terminalRoutes); // the Terminal (live markets workspace); screens checked per route
   // Economic calendar: ?week=thisweek|nextweek
   app.get('/api/news', async (req, res) => {
     try {

@@ -3,6 +3,8 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { FinEntry, Emi, PropPurchase, PropPayout, DayLog, Holding } from '../models/Personal.js';
 import { HttpError, parse, isObjectId } from '../lib/http.js';
+import { requireSuper } from '../middleware/auth.js';
+import { REVIEW_SOURCE, REVIEW_PURCHASES, REVIEW_PAYOUTS } from '../data/payoutReview.js';
 
 const ymd = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const ym = z.string().regex(/^\d{4}-\d{2}$/);
@@ -73,24 +75,35 @@ crud(r, '/money/holdings', Holding, holdingSchema, { start: -1 });
 crud(r, '/props/purchases', PropPurchase, purchaseSchema);
 crud(r, '/props/payouts', PropPayout, payoutSchema);
 
-// Bulk import (e.g. a statement); skips rows already present (same date, firm and amount)
-r.post('/props/import', async (req, res) => {
-  const b = parse(z.object({ purchases: z.array(purchaseSchema).max(2000).default([]), payouts: z.array(payoutSchema).max(500).default([]) }), req.body);
+// Bulk import (e.g. a statement or CSV); skips rows already present (same date, firm and amount)
+async function importRows(userId, b) {
   const key = (x, amt) => `${x.date}|${x.firm}|${amt}`;
   const have = new Map();
-  for (const p of await PropPurchase.find({ user: req.userId }).lean()) { const k = key(p, p.fee); have.set(k, (have.get(k) || 0) + 1); }
+  for (const p of await PropPurchase.find({ user: userId }).lean()) { const k = key(p, p.fee); have.set(k, (have.get(k) || 0) + 1); }
   const seen = new Map(); let added = 0;
   const toAdd = [];
   for (const p of b.purchases) {
     const k = key(p, p.fee); seen.set(k, (seen.get(k) || 0) + 1);
-    if (seen.get(k) > (have.get(k) || 0)) toAdd.push({ ...p, user: req.userId });
+    if (seen.get(k) > (have.get(k) || 0)) toAdd.push({ ...p, user: userId });
   }
   if (toAdd.length) { await PropPurchase.insertMany(toAdd); added += toAdd.length; }
-  const havePay = new Set((await PropPayout.find({ user: req.userId }).lean()).map((p) => key(p, p.net)));
-  const pays = b.payouts.filter((p) => !havePay.has(key(p, p.net))).map((p) => ({ ...p, user: req.userId }));
+  const havePay = new Set((await PropPayout.find({ user: userId }).lean()).map((p) => key(p, p.net)));
+  const pays = b.payouts.filter((p) => !havePay.has(key(p, p.net))).map((p) => ({ ...p, user: userId }));
   if (pays.length) await PropPayout.insertMany(pays);
-  res.json({ purchases: toAdd.length, payouts: pays.length, skipped: b.purchases.length - toAdd.length + b.payouts.length - pays.length });
+  return { purchases: toAdd.length, payouts: pays.length, skipped: b.purchases.length - toAdd.length + b.payouts.length - pays.length };
+}
+const importBody = z.object({ purchases: z.array(purchaseSchema).max(2000).default([]), payouts: z.array(payoutSchema).max(500).default([]) });
+r.post('/props/import', async (req, res) => {
+  const b = parse(importBody, req.body);
+  // the owner's review can't be copied in by other admins (older versions of the page offered it to everyone)
+  if (req.role !== 'superadmin' && [...b.purchases, ...b.payouts].some((x) => x.src === REVIEW_SOURCE)) throw new HttpError(403, "That review is the owner's own history and can't be imported here. Add your own purchases and payouts instead.");
+  res.json(await importRows(req.userId, b));
 });
+// The owner's Oct 2026 review: super admin only (it is the owner's own history)
+r.post('/props/import-review', requireSuper, async (req, res) => res.json(await importRows(req.userId, {
+  purchases: REVIEW_PURCHASES.map((p) => ({ ...p, inr: p.inr ?? null, src: REVIEW_SOURCE })),
+  payouts: REVIEW_PAYOUTS.map((p) => ({ ...p, src: REVIEW_SOURCE })),
+})));
 
 // Lifestyle: one log per day
 r.get('/life/days', async (req, res) => {

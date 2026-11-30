@@ -1,7 +1,7 @@
 // Snapshot data for the Terminal panels. Every loader caches on its own and serves its last
 // good copy (marked stale) when a source fails, so one dead source never blanks the screen.
 import { MACRO, COT, US_BASKET, IN_BASKET } from './universe.js';
-import { daily, yget, chartUrl, intradayFromChart, dailyFromChart } from './yahoo.js';
+import { daily, yget, chartUrl, intradayFromChart, dailyFromChart, closesFromSpark, sparkDailyUrl, sparkUrl, quotesFromSpark } from './yahoo.js';
 import { parseFredCsv, toWeekly, parseCot } from '../macro/index.js';
 import { EVENTS } from '../macro/dates.js';
 import { getNews } from '../news.js';
@@ -92,7 +92,11 @@ export function cot() {
 
 // ── market breadth from a basket of large stocks ──
 const ema = (xs, n) => { const k = 2 / (n + 1); let e = null; return xs.map((x) => (e = e == null ? x : e + (x - e) * k)); };
-export function breadthFrom(seriesList, days = 260) {
+/**
+ * Breadth from a basket of daily closes. syms (optional) names each series, so every day also lists
+ * the stocks that made a new 52-week high or low, and `latest` gives each stock's state on the last day.
+ */
+export function breadthFrom(seriesList, days = 260, syms = []) {
   // align on the union of dates
   const dates = [...new Set(seriesList.flatMap((s) => s.map((r) => r[0])))].sort();
   const idx = seriesList.map((s) => new Map(s.map((r, i) => [r[0], i])));
@@ -102,6 +106,7 @@ export function breadthFrom(seriesList, days = 260) {
   for (let di = start; di < dates.length; di++) {
     const d = dates[di];
     let adv = 0, dec = 0, a50 = 0, a200 = 0, n50 = 0, n200 = 0, nh = 0, nl = 0, n = 0;
+    const hiS = [], loS = [];
     seriesList.forEach((s, k) => {
       const i = idx[k].get(d); if (i == null || i < 1) return;
       n++;
@@ -109,11 +114,11 @@ export function breadthFrom(seriesList, days = 260) {
       if (c > p) adv++; else if (c < p) dec++;
       if (i >= 49) { n50++; let sum = 0; for (let j = i - 49; j <= i; j++) sum += s[j][1]; if (c > sum / 50) a50++; }
       if (i >= 199) { n200++; let sum = 0; for (let j = i - 199; j <= i; j++) sum += s[j][1]; if (c > sum / 200) a200++; }
-      if (i >= 251) { let hi = -Infinity, lo = Infinity; for (let j = i - 251; j < i; j++) { hi = Math.max(hi, s[j][1]); lo = Math.min(lo, s[j][1]); } if (c > hi) nh++; if (c < lo) nl++; }
+      if (i >= 251) { let hi = -Infinity, lo = Infinity; for (let j = i - 251; j < i; j++) { hi = Math.max(hi, s[j][1]); lo = Math.min(lo, s[j][1]); } if (c > hi) { nh++; if (syms[k]) hiS.push(syms[k]); } if (c < lo) { nl++; if (syms[k]) loS.push(syms[k]); } }
     });
     if (!n) continue;
     adLine += adv - dec;
-    out.push({ d, n, adv, dec, net: adv - dec, adLine, pct50: n50 ? (a50 / n50) * 100 : null, pct200: n200 ? (a200 / n200) * 100 : null, nh, nl });
+    out.push({ d, n, adv, dec, net: adv - dec, adLine, pct50: n50 ? (a50 / n50) * 100 : null, pct200: n200 ? (a200 / n200) * 100 : null, nh, nl, ...(syms.length && { hiS, loS }) });
   }
   // McClellan oscillator on the ratio-adjusted net advances (so a smaller basket scales like a full index)
   const rana = out.map((r) => (r.adv + r.dec ? ((r.adv - r.dec) / (r.adv + r.dec)) * 1000 : 0));
@@ -122,15 +127,37 @@ export function breadthFrom(seriesList, days = 260) {
   out.forEach((r, i) => { r.mco = e19[i] - e39[i]; sum += r.mco; r.mcs = sum; });
   return out;
 }
+
+/** Each stock on its last day: change, vs 50/200-day averages, distance from its 52-week high and low */
+export function breadthLatest(seriesList, syms) {
+  return seriesList.map((s, k) => {
+    const n = s.length, c = s[n - 1][1], p = n > 1 ? s[n - 2][1] : c;
+    const avg = (len) => (n >= len ? s.slice(-len).reduce((a, r) => a + r[1], 0) / len : null);
+    const yr = s.slice(-253, -1).map((r) => r[1]), hi = yr.length ? Math.max(...yr) : null, lo = yr.length ? Math.min(...yr) : null;
+    const m50 = avg(50), m200 = avg(200);
+    return { s: syms[k], d: s[n - 1][0], c, chp: p ? (c / p - 1) * 100 : null, a50: m50 == null ? null : c > m50, a200: m200 == null ? null : c > m200, offHi: hi ? (c / hi - 1) * 100 : null, offLo: lo ? (c / lo - 1) * 100 : null, nh: n > 252 && c > hi, nl: n > 252 && c < lo };
+  }).filter((x) => x.s);
+}
 const building = new Map(), progress = new Map();
 async function buildBreadth(basket) {
   const list = basket === 'in' ? IN_BASKET : US_BASKET;
   progress.set(basket, { done: 0, total: list.length });
-  const res = await pool(list.map((s) => () => cached(`h:${s}:2`, 45 * 60e3, async () => { const d = await daily(s, 2, fetchImpl); return { closes: d.bars.map((b) => [b[0], b[4]]) }; })
+  // 2 years of daily closes, 20 stocks per request; any stock missing from a batch is fetched on its own
+  const got = new Map();
+  for (let i = 0; i < list.length; i += 20) {
+    const chunk = list.slice(i, i + 20);
+    try { const m = closesFromSpark(await yget(sparkDailyUrl(chunk, '2y'), fetchImpl)); for (const s of chunk) { const c = m.get(s); if (c?.length > 60) got.set(s, c); } } catch { /* fall back below */ }
+    const p = progress.get(basket); if (p) p.done = got.size;
+  }
+  const missing = list.filter((s) => !got.has(s));
+  const res1 = await pool(missing.map((s) => () => cached(`h:${s}:2`, 45 * 60e3, async () => { const d = await daily(s, 2, fetchImpl); return { closes: d.bars.map((b) => [b[0], b[4]]) }; })
     .finally(() => { const p = progress.get(basket); if (p) p.done++; })), 3);
-  const ok = res.filter((r) => r.ok && r.v.closes.length > 60).map((r) => r.v.closes);
+  missing.forEach((s, k) => { if (res1[k].ok && res1[k].v.closes.length > 60) got.set(s, res1[k].v.closes); });
+  const res = list.map((s) => (got.has(s) ? { ok: true, v: { closes: got.get(s) } } : { ok: false }));
+  const keep = res.map((r, k) => [r, list[k]]).filter(([r]) => r.ok);
+  const ok = keep.map(([r]) => r.v.closes), syms = keep.map(([, sym]) => sym);
   if (ok.length < list.length * 0.5) throw new Error(`only ${ok.length} of ${list.length} stocks loaded`);
-  const data = { basket, used: ok.length, total: list.length, history: breadthFrom(ok), failed: list.filter((_, k) => !res[k].ok) };
+  const data = { basket, used: ok.length, total: list.length, history: breadthFrom(ok, 260, syms), latest: breadthLatest(ok, syms), failed: list.filter((_, k) => !res[k].ok) };
   cache.set(`breadth:${basket}`, { at: Date.now(), data });
   return data;
 }
@@ -161,17 +188,33 @@ export async function equity(symbol) {
 }
 
 // ── candles for the chart drawer and the chart wall ──
-const INTERVALS = { '15m': ['range=5d&interval=15m', 60e3], '1h': ['range=3mo&interval=1h', 5 * 60e3], '1d': [null, 15 * 60e3], '1wk': ['range=20y&interval=1wk', 6 * H] };
+const INTERVALS = { '15m': ['range=5d&interval=15m', 60e3], '1h': ['range=6mo&interval=1h', 5 * 60e3], '4h': ['range=1y&interval=1h', 10 * 60e3], '1d': [null, 15 * 60e3], '1wk': ['range=20y&interval=1wk', 6 * H] };
+/**
+ * Four-hour candles from hourly ones: each trading day (exchange time) is cut into blocks of 4 hourly bars
+ * from its first bar, as charting platforms do (stocks: 09:30 and 13:30; 24-hour markets: 00:00, 04:00, …).
+ */
+export function to4h(bars, gmtoffsetSec = 0) {
+  const out = []; let day = null, k = 0, cur = null;
+  for (const b of bars) {
+    const d = Math.floor((b[0] + gmtoffsetSec * 1000) / 864e5);
+    if (d !== day) { day = d; k = 0; }
+    if (k % 4 === 0) { cur = [b[0], b[1], b[2], b[3], b[4], b[5] || 0]; out.push(cur); }
+    else { cur[2] = Math.max(cur[2], b[2]); cur[3] = Math.min(cur[3], b[3]); cur[4] = b[4]; cur[5] += b[5] || 0; }
+    k++;
+  }
+  return out;
+}
 export async function bars(symbol, interval = '1d', years = 5) {
   const sym = String(symbol || '').trim().toUpperCase();
   if (!/^[A-Z0-9^.\-=&_]{1,25}$/.test(sym)) throw Object.assign(new Error('Enter a valid symbol'), { status: 400 });
-  if (!INTERVALS[interval]) throw Object.assign(new Error('interval must be 15m, 1h, 1d or 1wk'), { status: 400 });
+  if (!INTERVALS[interval]) throw Object.assign(new Error('interval must be 15m, 1h, 4h, 1d or 1wk'), { status: 400 });
   const [q, ttl] = INTERVALS[interval];
   const y = Math.min(25, Math.max(1, Number(years) || 5));
   return cached(`bars:${sym}:${interval}:${interval === '1d' ? y : ''}`, ttl, async () => {
     const d = interval === '1d' ? await daily(sym, y, fetchImpl, { priority: true })
       : interval === '1wk' ? dailyFromChart(await yget(chartUrl(sym, q), fetchImpl, { priority: true }))
         : intradayFromChart(await yget(chartUrl(sym, q), fetchImpl, { priority: true }));
+    if (interval === '4h') d.bars = to4h(d.bars, d.meta?.gmtoffset || 0);
     if (d.bars.length < 5) throw Object.assign(new Error(`No ${interval} data for ${sym}`), { status: 404 });
     return { symbol: sym, interval, bars: d.bars, meta: d.meta };
   });
@@ -205,3 +248,84 @@ export function calendar() {
 }
 
 export const _resetData = () => { cache.clear(); inflight.clear(); building.clear(); progress.clear(); };
+
+// ── currency strength: each currency against the other seven, from the USD pairs ──
+export const FX_PAIRS = [['EUR', 'EURUSD=X', true], ['GBP', 'GBPUSD=X', true], ['AUD', 'AUDUSD=X', true], ['NZD', 'NZDUSD=X', true], ['JPY', 'USDJPY=X', false], ['CHF', 'USDCHF=X', false], ['CAD', 'USDCAD=X', false]];
+export const CCYS = ['USD', ...FX_PAIRS.map((p) => p[0])];
+/**
+ * pairs: { 'EURUSD=X': [[ms, o, h, l, c, v]], ... }; from: start time (ms) of the window.
+ * Strength of a currency = the average % change, since the start, of its price in each of the other currencies.
+ * Returns { t: [ms], series: { USD: [%...], EUR: [...] }, last: { USD: %, ... } }.
+ */
+export function currencyStrength(pairs, from) {
+  const times = [...new Set(FX_PAIRS.flatMap(([, sym]) => (pairs[sym] || []).filter((b) => b[0] >= from).map((b) => b[0])))].sort((a, b) => a - b);
+  if (times.length < 2) return null;
+  // units of each currency per US dollar, carried forward between bars
+  const units = Object.fromEntries(CCYS.map((c) => [c, []]));
+  for (const [c, sym, inv] of FX_PAIRS) {
+    const bars = (pairs[sym] || []).slice().sort((a, b) => a[0] - b[0]);
+    let k = 0, lastV = null;
+    for (const b of bars) { if (b[0] < times[0]) lastV = b[4]; else break; }
+    for (const t of times) {
+      while (k < bars.length && bars[k][0] <= t) { lastV = bars[k][4]; k++; }
+      units[c].push(lastV == null ? null : inv ? 1 / lastV : lastV);
+    }
+  }
+  units.USD = times.map(() => 1);
+  const have = CCYS.filter((c) => units[c].some((v) => v != null));
+  const first = Object.fromEntries(have.map((c) => [c, units[c].find((v) => v != null)]));
+  const series = {};
+  for (const c of have) {
+    series[c] = times.map((_, i) => {
+      const xs = have.filter((x) => x !== c && units[x][i] != null && units[c][i] != null).map((x) => ((units[x][i] / units[c][i]) / (first[x] / first[c]) - 1) * 100);
+      return xs.length ? +(xs.reduce((a, v) => a + v, 0) / xs.length).toFixed(4) : null;
+    });
+  }
+  return { t: times, series, last: Object.fromEntries(have.map((c) => [c, series[c].filter((v) => v != null).at(-1) ?? null])) };
+}
+/** Start of the current FX day: 17:00 New York (22:00 UTC in winter, 21:00 UTC in summer) */
+export function fxDayStart(now = Date.now()) {
+  for (let back = 0; back < 48; back++) {
+    const t = Math.floor(now / 3600e3) * 3600e3 - back * 3600e3;
+    const ny = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hour12: false }).format(new Date(t));
+    if (Number(ny) === 17) return t;
+  }
+  return now - 864e5;
+}
+const FX_WINDOWS = { '1d': ['15m', null], '5d': ['15m', 5], '1mo': ['1h', 30], '3mo': ['1h', 91] };
+export async function fxStrength(win = '1d') {
+  if (!FX_WINDOWS[win]) throw Object.assign(new Error('window must be 1d, 5d, 1mo or 3mo'), { status: 400 });
+  const [tf, days] = FX_WINDOWS[win];
+  return cached(`fxs:${win}`, tf === '15m' ? 60e3 : 5 * 60e3, async () => {
+    const res = await pool(FX_PAIRS.map(([, sym]) => () => bars(sym, tf)), 3);
+    const pairs = {}; FX_PAIRS.forEach(([, sym], k) => { if (res[k].ok) pairs[sym] = res[k].v.bars; });
+    const lastT = Math.max(...Object.values(pairs).map((b) => b.at(-1)?.[0] || 0));
+    const from = days ? lastT - days * 864e5 : fxDayStart(lastT);
+    const out = currencyStrength(pairs, from);
+    if (!out) throw Object.assign(new Error('Not enough currency data yet'), { status: 503 });
+    return { window: win, interval: tf, from, ...out, missing: FX_PAIRS.filter(([, sym]) => !pairs[sym]).map(([c]) => c) };
+  });
+}
+
+// ── symbol search across every market Yahoo lists ──
+const SEARCH_TYPES = { EQUITY: 'Stock', ETF: 'ETF', INDEX: 'Index', CURRENCY: 'Currency', FUTURE: 'Futures', CRYPTOCURRENCY: 'Crypto', MUTUALFUND: 'Fund' };
+export function parseSearch(json) {
+  return (json?.quotes || []).filter((q) => q.symbol && SEARCH_TYPES[q.quoteType]).map((q) => ({ s: q.symbol, n: q.shortname || q.longname || q.symbol, ex: q.exchDisp || q.exchange || '', type: SEARCH_TYPES[q.quoteType] })).slice(0, 12);
+}
+export async function search(q) {
+  const term = String(q || '').trim().slice(0, 40);
+  if (term.length < 1) return { results: [] };
+  return cached(`search:${term.toLowerCase()}`, 30 * 60e3, async () => ({ results: parseSearch(await yget(`https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(term)}&quotesCount=12&newsCount=0&listsCount=0`, fetchImpl, { priority: true })) }));
+}
+
+// ── quotes for any symbols (watchlists with markets outside the live feed) ──
+export async function quotes(list) {
+  const syms = [...new Set(String(list || '').split(',').map((x) => x.trim().toUpperCase()).filter((x) => /^[A-Z0-9^.\-=&_]{1,25}$/.test(x)))].slice(0, 40);
+  if (!syms.length) return { quotes: [] };
+  const out = [];
+  for (let i = 0; i < syms.length; i += 20) {
+    const chunk = syms.slice(i, i + 20);
+    out.push(...await cached(`q:${chunk.join(',')}`, 30e3, async () => quotesFromSpark(await yget(sparkUrl(chunk), fetchImpl, { priority: true }))));
+  }
+  return { quotes: out };
+}

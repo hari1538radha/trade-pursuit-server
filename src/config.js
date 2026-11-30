@@ -9,6 +9,9 @@ export const config = {
   isProd: process.env.NODE_ENV === 'production',
   // Comma-separated usernames that are always admins (the first admin). Others can be promoted in the app.
   adminUsernames: (process.env.ADMIN_USERNAMES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+  // The super admin: the only account that can make admins and choose what each admin can open.
+  // Defaults to the owner's username; SUPER_ADMINS (comma-separated) overrides it.
+  superAdmins: (process.env.SUPER_ADMINS || 'hari1234').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
 };
 
 if (config.isProd && config.jwtSecret === 'dev-only-secret-change-me') {

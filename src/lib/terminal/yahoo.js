@@ -36,6 +36,8 @@ export async function yget(url, fetchImpl = fetch, opts) {
 }
 const Q = (s) => encodeURIComponent(s);
 export const chartUrl = (sym, q) => `https://query1.finance.yahoo.com/v8/finance/chart/${Q(sym)}?${q}`;
+/** Daily closes for up to 20 symbols in one request (used to build breadth quickly) */
+export const sparkDailyUrl = (syms, range = '2y') => `https://query1.finance.yahoo.com/v8/finance/spark?symbols=${syms.map(Q).join(',')}&range=${range}&interval=1d`;
 export const sparkUrl = (syms) => `https://query1.finance.yahoo.com/v8/finance/spark?symbols=${syms.map(Q).join(',')}&range=1d&interval=5m`;
 
 const fin = (x) => Number.isFinite(x);
@@ -76,6 +78,15 @@ export function quotesFromSpark(json) {
   return out;
 }
 
+/** symbol -> [[YYYY-MM-DD, close]] from a spark response (both response shapes) */
+export function closesFromSpark(json) {
+  const out = new Map();
+  const one = (sym, ts, closes) => { const rows = []; (closes || []).forEach((c, i) => { if (fin(c) && ts[i]) rows.push([new Date(ts[i] * 1000).toISOString().slice(0, 10), c]); }); const dedup = rows.filter((r, i) => i === rows.length - 1 || r[0] !== rows[i + 1][0]); if (dedup.length) out.set(sym, dedup); };
+  if (json?.spark?.result) for (const r of json.spark.result) { const c = r.response?.[0]; if (c) one(r.symbol, c.timestamp || [], c.indicators?.quote?.[0]?.close); }
+  else if (json && typeof json === 'object') for (const [sym, v] of Object.entries(json)) if (v && Array.isArray(v.close)) one(v.symbol || sym, v.timestamp || [], v.close);
+  return out;
+}
+
 function mk(s, p, pc, t, spark, extra) {
   const ch = fin(pc) ? p - pc : null;
   // keep the sparkline small: at most 80 points
@@ -109,7 +120,7 @@ export function intradayFromChart(json) {
     if ([o, h, l, c].every((x) => fin(x) && x > 0)) out.push([t * 1000, +o.toFixed(4), +h.toFixed(4), +l.toFixed(4), +c.toFixed(4), fin(q.volume?.[i]) ? q.volume[i] : 0]);
   });
   const m = res.meta || {};
-  return { bars: out, meta: { symbol: m.symbol, name: m.longName || m.shortName, currency: m.currency, exchange: m.exchangeName, type: m.instrumentType, price: m.regularMarketPrice, time: m.regularMarketTime ? m.regularMarketTime * 1000 : null } };
+  return { bars: out, meta: { symbol: m.symbol, name: m.longName || m.shortName, currency: m.currency, exchange: m.exchangeName, type: m.instrumentType, price: m.regularMarketPrice, time: m.regularMarketTime ? m.regularMarketTime * 1000 : null, gmtoffset: Number.isFinite(m.gmtoffset) ? m.gmtoffset : 0 } };
 }
 export async function daily(sym, years = 2, fetchImpl = fetch, opts) {
   const p2 = Math.floor(Date.now() / 1000), p1 = p2 - Math.round(years * 365.25 * 86400);

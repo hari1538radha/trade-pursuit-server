@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { quotesFromSpark, quoteFromChart, dailyFromChart, _resetYahoo } from '../src/lib/terminal/yahoo.js';
+import { quotesFromSpark, quoteFromChart, dailyFromChart, closesFromSpark, _resetYahoo } from '../src/lib/terminal/yahoo.js';
 import * as hub from '../src/lib/terminal/hub.js';
 import { quarterize, reduceFacts, recentFilings } from '../src/lib/terminal/sec.js';
-import { breadthFrom, parseAuctions } from '../src/lib/terminal/data.js';
+import { breadthFrom, breadthLatest, parseAuctions } from '../src/lib/terminal/data.js';
 
 const ok = (body) => ({ ok: true, status: 200, json: async () => body, text: async () => (typeof body === 'string' ? body : JSON.stringify(body)) });
 
@@ -100,14 +100,23 @@ test('terminal: breadth from a basket and Treasury auctions', () => {
   assert.deepEqual([last.adv, last.dec, last.pct50, last.pct200, last.nh, last.nl], [2, 1, (2 / 3) * 100, (2 / 3) * 100, 2, 1]);
   assert.equal(b.length, 50);
   assert.equal(b.at(-1).adLine - b.at(-2).adLine, 1);
+  // with names: who made the new highs and lows
+  const named = breadthFrom([up, down, up], 50, ['AAA', 'BBB', 'CCC']).at(-1);
+  assert.deepEqual([named.hiS, named.loS], [['AAA', 'CCC'], ['BBB']]);
+  assert.equal(last.hiS, undefined); // not sent when no names are given
+  const L = breadthLatest([up, down], ['AAA', 'BBB']);
+  assert.equal(L[0].s, 'AAA'); assert.equal(L[0].a50, true); assert.equal(L[0].nh, true); assert.equal(L[1].nl, true); assert.equal(L[1].a200, false);
+  assert.ok(Math.abs(L[0].chp - (399 / 398 - 1) * 100) < 1e-9);
   const a = parseAuctions([{ securityType: 'Note', securityTerm: '10-Year', auctionDate: '2026-11-10T00:00:00', highYield: '4.125', bidToCoverRatio: '2.51', offeringAmount: '42000000000' }, { foo: 1 }]);
   assert.deepEqual(a, [{ type: 'Note', term: '10-Year', date: '2026-11-10', issue: '', cusip: undefined, highYield: 4.125, bidToCover: 2.51, amount: 42000000000, indirect: null, total: null, tips: false }]);
 });
 
 test('terminal: constituents stream without sparklines; candles endpoint validates and parses', async () => {
   const { US_STOCKS, IN_STOCKS } = await import('../src/lib/terminal/universe.js');
-  assert.equal(US_STOCKS.length, 98);
-  assert.equal(IN_STOCKS.length, 50);
+  assert.ok(US_STOCKS.length >= 250, String(US_STOCKS.length));
+  assert.ok(IN_STOCKS.length >= 100, String(IN_STOCKS.length));
+  assert.equal(new Set(US_STOCKS.map((x) => x[0])).size, US_STOCKS.length); // no duplicates
+  assert.deepEqual(US_STOCKS.find((x) => x[0] === 'PSX'), ['PSX', 'Phillips 66', 'Energy', 55]); // names ending in capitals parse
   assert.ok(US_STOCKS.every(([s, n, sec, cap]) => s && n && sec && cap > 0));
   assert.ok(IN_STOCKS.every(([s]) => s.endsWith('.NS')));
   _resetYahoo(); hub._resetHub();
@@ -133,4 +142,48 @@ test('terminal: constituents stream without sparklines; candles endpoint validat
   assert.equal(b.bars.length, 10);
   assert.equal(b.bars[0][0], 1764000000000);
   _resetData();
+});
+
+test('terminal: four-hour candles are built per trading day from hourly ones', async () => {
+  const { to4h } = await import('../src/lib/terminal/data.js');
+  // a stock day 09:30-16:00 New York (UTC-5): 7 hourly bars -> 2 four-hour bars (4 + 3); next day starts a new block
+  const day = (d0) => Array.from({ length: 7 }, (_, k) => [d0 + k * 3600e3, 10 + k, 11 + k, 9 + k, 10.5 + k, 100]);
+  const t0 = Date.UTC(2026, 10, 23, 14, 30), t1 = Date.UTC(2026, 10, 24, 14, 30);
+  const out = to4h([...day(t0), ...day(t1)], -5 * 3600);
+  assert.equal(out.length, 4);
+  assert.deepEqual(out[0], [t0, 10, 14, 9, 13.5, 400]);
+  assert.deepEqual(out[1], [t0 + 4 * 3600e3, 14, 17, 13, 16.5, 300]);
+  assert.equal(out[2][0], t1);
+  // 24-hour market: blocks of four from the day's first bar
+  const fx = Array.from({ length: 24 }, (_, k) => [Date.UTC(2026, 10, 23, k), 1, 2, 0.5, 1.5, 0]);
+  assert.equal(to4h(fx, 0).length, 6);
+});
+
+test('terminal: daily closes from a batch spark response', () => {
+  const ts = [Date.UTC(2026, 10, 24, 14, 30) / 1000, Date.UTC(2026, 10, 25, 14, 30) / 1000];
+  const m = closesFromSpark({ AAPL: { symbol: 'AAPL', timestamp: ts, close: [270, null] }, MSFT: { timestamp: ts, close: [500, 505] } });
+  assert.deepEqual(m.get('AAPL'), [['2026-11-24', 270]]);
+  assert.deepEqual(m.get('MSFT'), [['2026-11-24', 500], ['2026-11-25', 505]]);
+  const v7 = closesFromSpark({ spark: { result: [{ symbol: 'RELIANCE.NS', response: [{ timestamp: ts, indicators: { quote: [{ close: [1500, 1510] }] } }] }] } });
+  assert.equal(v7.get('RELIANCE.NS').length, 2);
+});
+
+test('terminal: currency strength from the USD pairs', async () => {
+  const { currencyStrength, fxDayStart, parseSearch } = await import('../src/lib/terminal/data.js');
+  const t0 = Date.UTC(2026, 10, 30, 0), h = 3600e3;
+  const flat = (v) => [[t0, v, v, v, v, 0], [t0 + h, v, v, v, v, 0]];
+  // EUR rises 1% against the dollar; everything else is unchanged
+  const pairs = { 'EURUSD=X': [[t0, 1.1, 1.1, 1.1, 1.1, 0], [t0 + h, 1.111, 1.111, 1.111, 1.111, 0]], 'GBPUSD=X': flat(1.3), 'AUDUSD=X': flat(0.65), 'NZDUSD=X': flat(0.58), 'USDJPY=X': flat(155), 'USDCHF=X': flat(0.8), 'USDCAD=X': flat(1.4) };
+  const r = currencyStrength(pairs, t0);
+  assert.equal(r.t.length, 2);
+  assert.ok(Math.abs(r.last.EUR - 1) < 1e-3, String(r.last.EUR)); // +1% against each of the other 7
+  // each other currency fell ~1% against EUR only: -1/7 % on average
+  for (const c of ['USD', 'GBP', 'JPY', 'CAD']) assert.ok(Math.abs(r.last[c] - (1 / 1.01 - 1) * 100 / 7) < 1e-3, `${c} ${r.last[c]}`);
+  assert.equal(r.series.USD[0], 0);
+  // FX day starts 17:00 New York: 22:00 UTC in winter
+  assert.equal(new Date(fxDayStart(Date.UTC(2026, 11, 1, 9, 30))).toISOString(), '2026-11-30T22:00:00.000Z');
+  assert.equal(new Date(fxDayStart(Date.UTC(2026, 6, 1, 9, 30))).toISOString(), '2026-06-30T21:00:00.000Z');
+  // search results keep tradable types only
+  const sr = parseSearch({ quotes: [{ symbol: 'TATASTEEL.NS', shortname: 'TATA STEEL', exchDisp: 'NSE', quoteType: 'EQUITY' }, { symbol: 'X', quoteType: 'OPTION' }, { symbol: 'GC=F', shortname: 'Gold', quoteType: 'FUTURE', exchDisp: 'COMEX' }] });
+  assert.deepEqual(sr.map((x) => [x.s, x.type]), [['TATASTEEL.NS', 'Stock'], ['GC=F', 'Futures']]);
 });

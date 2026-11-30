@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { requireAdmin as requireAuth } from '../middleware/auth.js'; // every route here is admin-only
+import { requirePerm } from '../middleware/auth.js'; // every route here is admin-only: Options or Stocks
+const opt = requirePerm('options'), stk = requirePerm('stocks');
 import { HttpError, parse } from '../lib/http.js';
 import { OISnapshot } from '../models/OISnapshot.js';
 import { SbRecorder } from '../models/SbRecorder.js';
@@ -30,7 +31,7 @@ const chainInput = z.object({
   debug: z.boolean().optional(),
 });
 
-r.post('/options/chain', requireAuth, async (req, res) => {
+r.post('/options/chain', opt, async (req, res) => {
   const body = parse(chainInput, req.body);
   const last = lastCall.get(req.userId) || 0;
   if (inFlight.has(req.userId) || Date.now() - last < MIN_GAP_MS) throw new HttpError(429, 'Too fast: one refresh every 3 seconds');
@@ -50,7 +51,7 @@ r.post('/options/chain', requireAuth, async (req, res) => {
 
 // Recorded ticks: ?key&expiry[&since=ISO][&bucket=1m]
 //  raw: every 3s tick (latest 3000, without the full chain); bucket=1m: summed per minute for the whole day
-r.get('/options/ticks', requireAuth, async (req, res) => {
+r.get('/options/ticks', opt, async (req, res) => {
   const { key, expiry, since, bucket } = parse(z.object({ key: z.string().min(2).max(60), expiry: z.string(), since: z.coerce.date().optional(), bucket: z.enum(['1m']).optional() }), req.query);
   const from = since || new Date(Date.now() - 8 * 3600000);
   if (bucket === '1m') {
@@ -70,7 +71,7 @@ r.get('/options/ticks', requireAuth, async (req, res) => {
 
 // Per-strike OI over time from the stored full chains: ?key&expiry&strikes=26100,26150[&since]
 // Returns at most ~1500 points (evenly thinned) per request.
-r.get('/options/strike-series', requireAuth, async (req, res) => {
+r.get('/options/strike-series', opt, async (req, res) => {
   const q = parse(z.object({ key: z.string().min(2).max(60), expiry: z.string(), strikes: z.string().max(200), since: z.coerce.date().optional() }), req.query);
   const want = new Set(q.strikes.split(',').map(Number).filter(Number.isFinite).slice(0, 8));
   const from = q.since || new Date(Date.now() - 8 * 3600000);
@@ -85,7 +86,7 @@ r.get('/options/strike-series', requireAuth, async (req, res) => {
 });
 
 // Latest chain from the database (filled by the server recorder or by an open page)
-r.get('/options/live', requireAuth, async (req, res) => {
+r.get('/options/live', opt, async (req, res) => {
   const { key, expiry } = parse(z.object({ key: z.string().min(2).max(60), expiry: z.string() }), req.query);
   const live = await latestChain(req.userId, key, expiry);
   if (!live) return res.json({ chain: [], stats: null, at: null, marketOpen: marketOpen() });
@@ -95,7 +96,7 @@ r.get('/options/live', requireAuth, async (req, res) => {
 // ---- Server recorder (keeps recording when the site is closed) ----
 const recView = (r) => ({ id: String(r._id), underlying: r.underlying, expiry: r.expiry, atm: r.atm, autoRoll: r.autoRoll, enabled: r.enabled, status: r.status, lastAt: r.lastAt, lastError: r.lastError, pulls: r.pulls, updatedAt: r.updatedAt });
 
-r.get('/options/recorders', requireAuth, async (req, res) => {
+r.get('/options/recorders', opt, async (req, res) => {
   const recs = await SbRecorder.find({ user: req.userId }).sort({ underlying: 1 }).lean();
   res.json({ recorders: recs.map(recView), marketOpen: marketOpen() });
 });
@@ -109,7 +110,7 @@ const recInput = z.object({
   cookie: z.string().min(10).max(8000).optional(),
 });
 
-r.put('/options/recorders', requireAuth, async (req, res) => {
+r.put('/options/recorders', opt, async (req, res) => {
   const b = parse(recInput, req.body);
   const existing = await SbRecorder.findOne({ user: req.userId, underlying: b.underlying });
   if (!existing) {
@@ -127,20 +128,20 @@ r.put('/options/recorders', requireAuth, async (req, res) => {
   res.json({ recorder: recView(rec) });
 });
 
-r.delete('/options/recorders/:underlying', requireAuth, async (req, res) => {
+r.delete('/options/recorders/:underlying', opt, async (req, res) => {
   await SbRecorder.deleteOne({ user: req.userId, underlying: String(req.params.underlying).toUpperCase() });
   refreshRecorders();
   res.json({ ok: true });
 });
 
 // Remove every stored session (stops all server recording)
-r.delete('/options/recorders', requireAuth, async (req, res) => {
+r.delete('/options/recorders', opt, async (req, res) => {
   await SbRecorder.deleteMany({ user: req.userId });
   refreshRecorders();
   res.json({ ok: true });
 });
 
-r.get('/options/history', requireAuth, async (req, res) => {
+r.get('/options/history', opt, async (req, res) => {
   const { key, expiry } = parse(z.object({ key: z.string().min(2).max(60), expiry: z.string() }), req.query);
   const since = new Date(Date.now() - 18 * 3600000);
   const snaps = await OISnapshot.find({ user: req.userId, symbol: key, expiry, at: { $gte: since } }).sort({ at: 1 }).lean();
@@ -148,21 +149,21 @@ r.get('/options/history', requireAuth, async (req, res) => {
 });
 
 // ---------------- NSE stocks ----------------
-r.get('/stocks/status', requireAuth, async (_req, res) => {
+r.get('/stocks/status', stk, async (_req, res) => {
   const m = await eod.getMeta();
   const stale = eod.isStale(m);
   if (stale && !eod.state.running) eod.ensureFresh();
   res.json({ lastDate: m.lastDate, symbols: m.symbols || 0, scannedAt: m.scannedAt, stale, job: eod.state });
 });
 
-r.post('/stocks/refresh', requireAuth, async (_req, res) => {
+r.post('/stocks/refresh', stk, async (_req, res) => {
   eod.ensureFresh();
   res.json({ job: eod.state });
 });
 
-r.get('/stocks/setups', requireAuth, (_req, res) => res.json({ setups: SETUPS }));
+r.get('/stocks/setups', stk, (_req, res) => res.json({ setups: SETUPS }));
 
-r.get('/stocks/scan', requireAuth, async (req, res) => {
+r.get('/stocks/scan', stk, async (req, res) => {
   const q = parse(z.object({
     setup: z.string().max(40).optional(), q: z.string().max(40).optional(),
     minPrice: z.coerce.number().min(0).optional(), maxPrice: z.coerce.number().min(0).optional(),
@@ -182,14 +183,14 @@ r.get('/stocks/scan', requireAuth, async (req, res) => {
   res.json({ lastDate: m.lastDate, total: rows.length, universe: base.length, counts, rows: rows.slice(0, q.limit || 500) });
 });
 
-r.get('/stocks/search', requireAuth, async (req, res) => {
+r.get('/stocks/search', stk, async (req, res) => {
   const qq = String(req.query.q || '').toUpperCase().slice(0, 30);
   if (!qq) return res.json({ results: [] });
   const m = await eod.getMeta();
   res.json({ results: m.results.filter((x) => x.symbol.startsWith(qq) || (x.name || '').toUpperCase().includes(qq)).slice(0, 15).map((x) => ({ symbol: x.symbol, name: x.name, isin: x.isin, close: x.close })) });
 });
 
-r.get('/stocks/:symbol', requireAuth, async (req, res) => {
+r.get('/stocks/:symbol', stk, async (req, res) => {
   const s = await EodSeries.findOne({ symbol: String(req.params.symbol).toUpperCase() }).lean();
   if (!s) throw new HttpError(404, 'Symbol not found');
   const n = s.c.length, from = Math.max(0, n - 250);
@@ -206,23 +207,23 @@ const watchInput = z.object({
   entry: num, stop: num, target: num, note: z.string().max(1000).optional(), addedClose: num,
   status: z.enum(['watching', 'triggered', 'done', 'dropped']).optional(),
 });
-r.get('/watchlist', requireAuth, async (req, res) => {
+r.get('/watchlist', stk, async (req, res) => {
   const items = await Watch.find({ user: req.userId }).sort({ createdAt: -1 });
   const m = await eod.getMeta();
   const bySym = new Map(m.results.map((x) => [x.symbol, x]));
   res.json({ items: items.map((w) => ({ ...w.toJSON(), now: bySym.get(w.symbol) || null })) });
 });
-r.post('/watchlist', requireAuth, async (req, res) => {
+r.post('/watchlist', stk, async (req, res) => {
   const body = parse(watchInput, req.body);
   const item = await Watch.findOneAndUpdate({ user: req.userId, symbol: body.symbol.toUpperCase() }, { $set: { ...body, symbol: body.symbol.toUpperCase() } }, { new: true, upsert: true, runValidators: true });
   res.status(201).json({ item });
 });
-r.put('/watchlist/:id', requireAuth, async (req, res) => {
+r.put('/watchlist/:id', stk, async (req, res) => {
   const item = await Watch.findOneAndUpdate({ _id: req.params.id, user: req.userId }, { $set: parse(watchInput.partial(), req.body) }, { new: true, runValidators: true });
   if (!item) throw new HttpError(404, 'Not in your watchlist');
   res.json({ item });
 });
-r.delete('/watchlist/:id', requireAuth, async (req, res) => {
+r.delete('/watchlist/:id', stk, async (req, res) => {
   await Watch.deleteOne({ _id: req.params.id, user: req.userId });
   res.json({ ok: true });
 });

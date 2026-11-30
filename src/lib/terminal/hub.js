@@ -17,7 +17,7 @@ const SINGLE = (() => {
   for (let i = 0, j = 0; i < rest.length; i += 10, j += 5) out.push(...TAPE.slice(j % TAPE.length, (j % TAPE.length) + 5), ...rest.slice(i, i + 10));
   return out;
 })();
-const STEP_MS = 5000;     // one batch every 5 seconds
+const STEP_MS = 2500;     // one batch every 2.5 seconds (24 requests a minute, under half the Yahoo budget)
 const BATCH = 20;         // symbols per batch request
 const NEWS_MS = 60e3;     // headlines every minute
 const H = 3600e3;
@@ -33,7 +33,8 @@ const order = () => {
   // tape symbols are refreshed twice as often as the rest
   const rest = LIVE_SYMBOLS.filter((s) => !TAPE.includes(s));
   const out = [];
-  for (let i = 0; i < rest.length; i += BATCH) { out.push(TAPE); out.push(rest.slice(i, i + BATCH)); }
+  // headline markets every third batch (about every 7.5 s); everything else in between (a full sweep in about 1.5 minutes)
+  for (let i = 0; i < rest.length; i += 2 * BATCH) { out.push(TAPE); out.push(rest.slice(i, i + BATCH)); if (i + BATCH < rest.length) out.push(rest.slice(i + BATCH, i + 2 * BATCH)); }
   return out;
 };
 

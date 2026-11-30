@@ -11,7 +11,15 @@ const token = jwt.sign({ sub: '64b000000000000000000001', u: 'tester' }, config.
 const userToken = jwt.sign({ sub: '64b000000000000000000002', u: 'friend' }, config.jwtSecret); // normal user
 // No database in these tests: roles come from this stub
 const { roles } = await import('../src/middleware/auth.js');
-roles.lookup = async (id) => (id === '64b000000000000000000001' ? 'admin' : id === '64b000000000000000000002' ? 'user' : null);
+const ACCESS = {
+  '64b000000000000000000001': { role: 'admin' }, // admin with full access (no list saved)
+  '64b000000000000000000002': { role: 'user' },
+  '64b000000000000000000003': { role: 'admin', perms: ['terminal:GLOBE', 'terminal:MON', 'notes'] }, // limited admin
+  '64b000000000000000000004': { role: 'superadmin' },
+};
+roles.lookup = async (id) => ACCESS[id] || null;
+const limitedToken = jwt.sign({ sub: '64b000000000000000000003', u: 'helper' }, config.jwtSecret);
+const superToken = jwt.sign({ sub: '64b000000000000000000004', u: 'hari1234' }, config.jwtSecret);
 
 test('health + firms', async () => {
   assert.equal((await request(app).get('/api/health')).body.ok, true);
@@ -77,8 +85,9 @@ test('roles: normal users are kept out of admin-only areas', async () => {
   }
   assert.equal((await asUser('post', '/api/options/chain').send({})).status, 403);
   assert.equal((await asUser('patch', '/api/admin/users/64b000000000000000000001/role').send({ role: 'user' })).status, 403);
-  // An admin passes the guard (then hits validation)
-  const a = await request(app).patch('/api/admin/users/64b000000000000000000002/role').set('Authorization', `Bearer ${token}`).send({ role: 'boss' });
+  // Only the super admin changes roles (then hits validation)
+  assert.equal((await request(app).patch('/api/admin/users/64b000000000000000000002/role').set('Authorization', `Bearer ${token}`).send({ role: 'admin' })).status, 403);
+  const a = await request(app).patch('/api/admin/users/64b000000000000000000002/access').set('Authorization', `Bearer ${superToken}`).send({ role: 'boss' });
   assert.equal(a.status, 400);
   // Signed-out still gets 401
   assert.equal((await request(app).get('/api/admin/users')).status, 401);
@@ -94,4 +103,36 @@ test('personal tracking validates input (admin)', async () => {
   assert.equal((await as('put', '/api/me/life/days/2026-11-23').send({ sleep: 'lots' })).status, 400);
   assert.equal((await as('post', '/api/me/money/holdings').send({ kind: 'loan', name: 'Car', principal: 500000, rate: 250, start: '2026-01-01' })).status, 400);
   assert.equal((await as('post', '/api/me/money/holdings').send({ kind: 'stock', name: 'X', principal: 1, rate: 1, start: '2026-01-01' })).status, 400);
+});
+
+test('permissions: each admin opens only the sections they were given', async () => {
+  const as = (t, m, p) => request(app)[m](p).set('Authorization', `Bearer ${t}`);
+  // limited admin: Notes and two Terminal screens
+  for (const p of ['/api/me/money/entries', '/api/me/props/payouts', '/api/me/life/days', '/api/quiz', '/api/options/recorders', '/api/stocks/scan', '/api/markets/goldbach?symbol=XAUUSD', '/api/terminal/equity?symbol=AAPL', '/api/terminal/cot', '/api/terminal/breadth', '/api/admin/users', '/api/admin/users/64b000000000000000000002', '/api/admin/access/catalog', '/api/admin/review-copies']) {
+    const r = await as(limitedToken, 'get', p);
+    assert.equal(r.status, 403, p);
+    assert.match(r.body.error, /access|super admin/);
+  }
+  assert.notEqual((await as(limitedToken, 'post', '/api/notes').send({ title: '' })).status, 403); // has Notes (fails validation instead)
+  assert.equal((await as(limitedToken, 'get', '/api/terminal/status')).status, 200); // has some Terminal screens
+  assert.notEqual((await as(limitedToken, 'get', '/api/terminal/calendar')).status, 403); // the market monitor uses the calendar
+  // full admin is not the super admin
+  for (const p of ['/api/admin/access/catalog', '/api/admin/review-copies']) assert.equal((await as(token, 'get', p)).status, 403, p);
+  assert.equal((await as(token, 'post', '/api/me/props/import-review')).status, 403);
+  const copy = await as(token, 'post', '/api/me/props/import').send({ payouts: [{ date: '2026-10-22', firm: 'X', gross: 10, net: 10, src: 'Funded Account Payout vs Purchase Review, Oct 2026' }] });
+  assert.equal(copy.status, 403);
+  // super admin sees the catalogue of sections
+  const cat = await as(superToken, 'get', '/api/admin/access/catalog');
+  assert.equal(cat.status, 200);
+  assert.ok(cat.body.terminal.includes('GLOBE') && cat.body.journal.some(([k]) => k === 'payouts'));
+  assert.ok(cat.body.levels.find((l) => l.key === 'terminal').perms.every((p) => p.startsWith('terminal:')));
+});
+
+test('permissions: allows() rules', async () => {
+  const { allows, cleanPerms } = await import('../src/lib/permissions.js');
+  assert.equal(allows('superadmin', [], 'money'), true);
+  assert.equal(allows('admin', undefined, 'money'), true);
+  assert.equal(allows('admin', ['notes'], 'money'), false);
+  assert.equal(allows('user', undefined, 'notes'), false);
+  assert.deepEqual(cleanPerms(['notes', 'notes', 'hack', 'terminal:EQ']), ['notes', 'terminal:EQ']);
 });

@@ -1,0 +1,626 @@
+// The owner's own payout review. Only the super admin can import it (POST /api/me/props/import-review).
+// From 'Funded Account Purchases vs Payouts' review (Sep 2025 – 27 Oct 2026):
+// Niyo card statement purchases (not bank-verified), October purchases you reported, Rise payout history.
+export const REVIEW_SOURCE = 'Funded Account Payout vs Purchase Review, Oct 2026';
+export const REVIEW_PURCHASES = [
+{
+"date": "2025-09-21",
+"firm": "FundedNext",
+"fee": 59.0,
+"inr": 5212.66,
+"note": "",
+"status": ""
+},
+{
+"date": "2025-09-27",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3552.11,
+"note": "",
+"status": ""
+},
+{
+"date": "2025-10-01",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3555.87,
+"note": "",
+"status": ""
+},
+{
+"date": "2025-10-22",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3519.08,
+"note": "",
+"status": ""
+},
+{
+"date": "2025-10-29",
+"firm": "FundedNext",
+"fee": 59.99,
+"inr": 5304.91,
+"note": "",
+"status": ""
+},
+{
+"date": "2025-11-18",
+"firm": "FundingPips",
+"fee": 44.0,
+"inr": 3905.14,
+"note": "",
+"status": ""
+},
+{
+"date": "2025-11-28",
+"firm": "FundingPips",
+"fee": 74.25,
+"inr": 6639.13,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-01-15",
+"firm": "Paysagi Goa",
+"fee": 49.0,
+"inr": 4424.82,
+"note": "Card narration \"fundedtra\u2026\"; company unconfirmed",
+"status": ""
+},
+{
+"date": "2026-02-12",
+"firm": "Five Percent",
+"fee": 74.46,
+"inr": 6723.83,
+"note": "USD value estimated from INR",
+"status": ""
+},
+{
+"date": "2026-03-19",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3705.8,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-03-23",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3753.75,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-03-30",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3794.09,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-04-20",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3719.3,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-04-20",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3719.3,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-04-20",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3719.3,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-04-21",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3729.88,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-04-22",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3745.46,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-05-21",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3878.79,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-05-21",
+"firm": "FundingPips",
+"fee": 55.0,
+"inr": 5333.33,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-05-26",
+"firm": "FundingPips",
+"fee": 55.0,
+"inr": 5297.32,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-05-26",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3852.6,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-05-27",
+"firm": "FundingPips",
+"fee": 49.5,
+"inr": 4737.66,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-05-29",
+"firm": "FundingPips",
+"fee": 44.0,
+"inr": 4215.29,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-05-29",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3832.08,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-01",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3828.41,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-01",
+"firm": "FundingPips",
+"fee": 49.5,
+"inr": 4737.66,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-01",
+"firm": "FundingPips",
+"fee": 49.5,
+"inr": 4737.66,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-01",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3828.41,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-01",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3828.41,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-02",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3802.9,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-02",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3802.9,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-03",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3811.7,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-05",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3832.0,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-05",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3832.0,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-05",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3832.0,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-08",
+"firm": "FundingPips",
+"fee": 49.5,
+"inr": 4741.47,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-08",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3831.49,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-08",
+"firm": "FundingPips",
+"fee": 49.5,
+"inr": 4741.47,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-08",
+"firm": "FundingPips",
+"fee": 55.0,
+"inr": 5268.3,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-09",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3829.29,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-17",
+"firm": "FundingPips",
+"fee": 44.0,
+"inr": 4168.21,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-17",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3789.28,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-17",
+"firm": "FundingPips",
+"fee": 44.0,
+"inr": 4168.21,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-17",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3789.28,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-22",
+"firm": "FundingPips",
+"fee": 49.5,
+"inr": 4680.23,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-22",
+"firm": "FundingPips",
+"fee": 49.5,
+"inr": 4680.23,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-29",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3776.76,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-06-29",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3776.76,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-07-03",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3816.39,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-07-03",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3816.39,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-07-07",
+"firm": "FundingPips",
+"fee": 44.0,
+"inr": 4201.44,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-07-16",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3853.6,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-07-17",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3855.2,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-08-10",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3814.79,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-08-17",
+"firm": "FundingPips",
+"fee": 55.0,
+"inr": 5250.3,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-08-20",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3830.9,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-08-25",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3830.21,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-08-25",
+"firm": "FundingPips",
+"fee": 66.0,
+"inr": 6319.84,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-08-26",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3829.8,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-08-27",
+"firm": "FundingPips",
+"fee": 56.1,
+"inr": 5354.18,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-08-27",
+"firm": "FundingPips",
+"fee": 44.0,
+"inr": 4199.35,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-09-03",
+"firm": "FundingPips",
+"fee": 56.1,
+"inr": 5328.65,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-09-03",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3799.39,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-09-07",
+"firm": "FundingPips",
+"fee": 51.48,
+"inr": 4866.38,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-09-14",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3832.08,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-09-14",
+"firm": "FundingPips",
+"fee": 59.4,
+"inr": 5690.64,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-09-21",
+"firm": "Alpha Capital",
+"fee": 40.0,
+"inr": 3837.59,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-09-21",
+"firm": "FundedNext",
+"fee": 69.99,
+"inr": 6714.83,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-09-24",
+"firm": "FundingPips",
+"fee": 61.38,
+"inr": 5878.18,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-09-30",
+"firm": "FundingPips",
+"fee": 64.0,
+"inr": 6154.08,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-10-01",
+"firm": "FundingPips",
+"fee": 70.0,
+"inr": null,
+"program": "10K 2-Step Pro",
+"status": "breached",
+"note": "October purchase, exact date not recorded. Both steps cleared, master breached."
+},
+{
+"date": "2026-10-01",
+"firm": "FundedNext",
+"fee": 59.0,
+"inr": null,
+"program": "10K 2-Step Pro",
+"status": "passed",
+"note": "October purchase, exact date not recorded. Challenge cleared, waiting for master."
+}
+];
+export const REVIEW_PAYOUTS = [
+{
+"date": "2026-05-15",
+"firm": "Alpha Capital",
+"gross": 698,
+"fee": 0,
+"net": 698,
+"account": "",
+"ref": "",
+"note": "May 2026, exact day not recorded; reported as the amount received"
+},
+{
+"date": "2026-09-29",
+"firm": "FundingPips",
+"gross": 516,
+"fee": 25,
+"net": 491,
+"account": "Rise 20826945",
+"ref": "c09b4ed698c1",
+"note": "Paid out to HDFC Current Account"
+},
+{
+"date": "2026-10-13",
+"firm": "FundingPips",
+"gross": 520,
+"fee": 10,
+"net": 510,
+"account": "Rise 20826945",
+"ref": "c303f3435419",
+"note": "Paid out to INR bank \u2022\u20225130"
+},
+{
+"date": "2026-10-22",
+"firm": "FundingPips",
+"gross": 503,
+"fee": 10,
+"net": 493,
+"account": "Rise 20996789",
+"ref": "a86218f1913f",
+"note": "INR bank \u2022\u20225130 \u00b7 live master"
+}
+];
