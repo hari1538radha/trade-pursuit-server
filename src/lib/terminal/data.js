@@ -188,7 +188,7 @@ export async function equity(symbol) {
 }
 
 // ── candles for the chart drawer and the chart wall ──
-const INTERVALS = { '15m': ['range=5d&interval=15m', 60e3], '1h': ['range=6mo&interval=1h', 5 * 60e3], '4h': ['range=1y&interval=1h', 10 * 60e3], '1d': [null, 15 * 60e3], '1wk': ['range=20y&interval=1wk', 6 * H] };
+const INTERVALS = { '5m': ['range=2d&interval=5m', 60e3], '15m': ['range=5d&interval=15m', 60e3], '1h': ['range=6mo&interval=1h', 5 * 60e3], '4h': ['range=1y&interval=1h', 10 * 60e3], '1d': [null, 15 * 60e3], '1wk': ['range=20y&interval=1wk', 6 * H] };
 /**
  * Four-hour candles from hourly ones: each trading day (exchange time) is cut into blocks of 4 hourly bars
  * from its first bar, as charting platforms do (stocks: 09:30 and 13:30; 24-hour markets: 00:00, 04:00, …).
@@ -207,7 +207,7 @@ export function to4h(bars, gmtoffsetSec = 0) {
 export async function bars(symbol, interval = '1d', years = 5) {
   const sym = String(symbol || '').trim().toUpperCase();
   if (!/^[A-Z0-9^.\-=&_]{1,25}$/.test(sym)) throw Object.assign(new Error('Enter a valid symbol'), { status: 400 });
-  if (!INTERVALS[interval]) throw Object.assign(new Error('interval must be 15m, 1h, 4h, 1d or 1wk'), { status: 400 });
+  if (!INTERVALS[interval]) throw Object.assign(new Error('interval must be 5m, 15m, 1h, 4h, 1d or 1wk'), { status: 400 });
   const [q, ttl] = INTERVALS[interval];
   const y = Math.min(25, Math.max(1, Number(years) || 5));
   return cached(`bars:${sym}:${interval}:${interval === '1d' ? y : ''}`, ttl, async () => {

@@ -135,12 +135,16 @@ test('terminal: constituents stream without sparklines; candles endpoint validat
   hub._resetHub();
   const { bars, _setFetch, _resetData } = await import('../src/lib/terminal/data.js');
   _resetData();
-  await assert.rejects(bars('AAPL', '5m'), /interval must be/);
+  await assert.rejects(bars('AAPL', '2m'), /interval must be/);
   await assert.rejects(bars('A A', '1d'), /valid symbol/);
   _setFetch(async () => ok({ chart: { result: [{ meta: { regularMarketPrice: 5 }, timestamp: Array.from({ length: 10 }, (_, i) => 1764000000 + i * 900), indicators: { quote: [{ open: Array(10).fill(1), high: Array(10).fill(2), low: Array(10).fill(0.5), close: Array(10).fill(1.5), volume: Array(10).fill(100) }] } }] } }));
   const b = await bars('AAPL', '15m');
   assert.equal(b.bars.length, 10);
   assert.equal(b.bars[0][0], 1764000000000);
+  let asked = '';
+  _setFetch(async (url) => { asked = url; return ok({ chart: { result: [{ meta: {}, timestamp: Array.from({ length: 10 }, (_, i) => 1764000000 + i * 300), indicators: { quote: [{ open: Array(10).fill(1.05), high: Array(10).fill(1.06), low: Array(10).fill(1.04), close: Array(10).fill(1.055), volume: Array(10).fill(0) }] } }] } }); });
+  const b5 = await bars('EURUSD=X', '5m'); // 5-minute prices, to match the currency-strength feed's 5-minute points
+  assert.match(asked, /interval=5m/); assert.equal(b5.bars[1][0] - b5.bars[0][0], 300e3);
   _resetData();
 });
 
