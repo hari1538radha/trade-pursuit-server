@@ -190,6 +190,14 @@ test('terminal: currency strength straight from the feed', async () => {
   assert.equal(r.last.USD, 32.39);
   assert.equal(r.mom1h.USD, 37.72); // last (t0+65 min) minus the value an hour earlier (t0+5 min: -5.33)
   assert.throws(() => parseStrengthFeed({ error: 1 }));
+  assert.equal(r.day, '2026-11-30'); // the day starting 22:00 UTC on 29 Nov (03:30 IST on the 30th) is trade date 30 Nov
+  const { tradeDate, strengthDays, saveStrengthDay } = await import('../src/lib/terminal/data.js');
+  assert.equal(tradeDate(Date.UTC(2026, 6, 13, 21)), '2026-07-14'); // summer: 17:00 New York = 21:00 UTC
+  // no database in tests: nothing is saved, no saved days, asking for a saved day says so
+  assert.equal(await saveStrengthDay(r), false);
+  assert.deepEqual(await strengthDays(), { days: [] });
+  await assert.rejects(fxStrength('2026-11-27'), /database is not connected/);
+  await assert.rejects(fxStrength('27-11-2026'), /YYYY-MM-DD/);
   // fetched from currency-strength.com without cookies
   _resetData();
   let seen = null;

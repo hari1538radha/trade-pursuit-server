@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { requireAnyPerm } from '../middleware/auth.js';
 import { subscribe, snapshot, status } from '../lib/terminal/hub.js';
-import { history, macro, cot, breadth, equity, calendar, bars, fxStrength, search, quotes } from '../lib/terminal/data.js';
+import { history, macro, cot, breadth, equity, calendar, bars, fxStrength, strengthDays, search, quotes } from '../lib/terminal/data.js';
 import { US_STOCKS, IN_STOCKS, WORLD } from '../lib/terminal/universe.js';
 
 // Everything under /api/terminal needs at least one Terminal screen (see app.js); some data needs a specific screen
@@ -27,7 +27,8 @@ r.get('/breadth', T('BRDTH', 'SCORE'), send(async (req) => breadth(req.query.bas
 r.get('/equity', T('EQ', 'SCORE', 'RISK'), send((req) => equity(req.query.symbol)));
 r.get('/calendar', T('CAL', 'DESK', 'MON'), send(() => calendar()));
 r.get('/bars', send((req) => bars(req.query.symbol, req.query.interval || '1d', req.query.years)));
-r.get('/fxstrength', T('FXC', 'MON', 'GLOBE'), send(() => fxStrength()));
+r.get('/fxstrength/days', T('FXC', 'MON', 'GLOBE'), send(() => strengthDays()));
+r.get('/fxstrength', T('FXC', 'MON', 'GLOBE'), send((req) => fxStrength(req.query.day ? String(req.query.day) : undefined)));
 r.get('/search', send((req) => search(req.query.q)));
 r.get('/quotes', send((req) => quotes(req.query.symbols)));
 r.get('/universe', (req, res) => res.json({ world: WORLD, us: US_STOCKS, in: IN_STOCKS }));

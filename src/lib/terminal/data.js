@@ -1,6 +1,8 @@
 // Snapshot data for the Terminal panels. Every loader caches on its own and serves its last
 // good copy (marked stale) when a source fails, so one dead source never blanks the screen.
+import mongoose from 'mongoose';
 import { MACRO, COT, US_BASKET, IN_BASKET } from './universe.js';
+import { StrengthDay } from '../../models/StrengthDay.js';
 import { daily, yget, chartUrl, intradayFromChart, dailyFromChart, closesFromSpark, sparkDailyUrl, sparkUrl, quotesFromSpark } from './yahoo.js';
 import { parseFredCsv, toWeekly, parseCot } from '../macro/index.js';
 import { EVENTS } from '../macro/dates.js';
@@ -188,7 +190,7 @@ export async function equity(symbol) {
 }
 
 // ── candles for the chart drawer and the chart wall ──
-const INTERVALS = { '5m': ['range=2d&interval=5m', 60e3], '15m': ['range=5d&interval=15m', 60e3], '1h': ['range=6mo&interval=1h', 5 * 60e3], '4h': ['range=1y&interval=1h', 10 * 60e3], '1d': [null, 15 * 60e3], '1wk': ['range=20y&interval=1wk', 6 * H] };
+const INTERVALS = { '5m': ['range=5d&interval=5m', 60e3], '15m': ['range=5d&interval=15m', 60e3], '1h': ['range=6mo&interval=1h', 5 * 60e3], '4h': ['range=1y&interval=1h', 10 * 60e3], '1d': [null, 15 * 60e3], '1wk': ['range=20y&interval=1wk', 6 * H] };
 /**
  * Four-hour candles from hourly ones: each trading day (exchange time) is cut into blocks of 4 hourly bars
  * from its first bar, as charting platforms do (stocks: 09:30 and 13:30; 24-hour markets: 00:00, 04:00, …).
@@ -271,17 +273,63 @@ export function parseStrengthFeed(json) {
   if (!have.length) throw Object.assign(new Error('currency-strength.com has no values yet'), { status: 503 });
   const t = [...new Set(have.flatMap((c) => [...by[c].keys()]))].sort((x, y) => x - y);
   const series = Object.fromEntries(have.map((c) => { let v = null; return [c, t.map((x) => (v = by[c].has(x) ? by[c].get(x) : v))]; }));
-  const n = t.length - 1, hAgo = Math.max(0, t.findIndex((x) => x >= t[n] - 3600e3));
+  return strengthOut(t, series);
+}
+/** Trade date (New York) of the FX day that starts at `start` (17:00 New York): 22:00 UTC on 29 Nov -> 2026-11-30 */
+export const tradeDate = (start) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(+start + 7 * 3600e3));
+/** The chart's shape from aligned times and values (live feed or a saved day) */
+export function strengthOut(t, series) {
+  const have = Object.keys(series), n = t.length - 1, hAgo = Math.max(0, t.findIndex((x) => x >= t[n] - 3600e3));
   const at = (c, i) => series[c][i] ?? 0;
   return {
-    t, series, breaks: [0], days: [t[0]], unit: '', source: 'currency-strength.com',
+    day: tradeDate(t[0]), t, series, breaks: [0], days: [t[0]], unit: '', source: 'currency-strength.com',
     last: Object.fromEntries(have.map((c) => [c, at(c, n)])),
     mom1h: Object.fromEntries(have.map((c) => [c, +(at(c, n) - at(c, hAgo)).toFixed(2)])),
   };
 }
-/** Today's chart from currency-strength.com (they update every 5 minutes; we ask at most once a minute) */
-export function fxStrength() {
-  return cached('fxs:cs', 60e3, async () => ({ window: '1d', interval: '5m', ...parseStrengthFeed(await get(STRENGTH_FEED, 'text')) }));
+
+// ── every day's values are saved to MongoDB (one document per trade date) ──
+const dbReady = () => mongoose.connection.readyState === 1;
+const savedTo = new Map(); // day -> last time saved, to skip writes when nothing changed
+export async function saveStrengthDay(out) {
+  if (!dbReady() || !out?.t?.length || savedTo.get(out.day) === out.t.at(-1)) return false;
+  try {
+    // never replace a saved day with a shorter copy (e.g. a feed hiccup)
+    await StrengthDay.updateOne({ day: out.day, points: { $lte: out.t.length } }, { $set: { start: new Date(out.t[0]), t: out.t, series: out.series, points: out.t.length, source: 'currency-strength.com' } }, { upsert: true });
+  } catch (e) { if (e?.code !== 11000) throw e; } // 11000: a longer copy is already saved
+  savedTo.set(out.day, out.t.at(-1));
+  return true;
+}
+const fromDoc = (doc, extra = {}) => ({ window: '1d', interval: '5m', ...strengthOut(doc.t, doc.series), saved: true, savedAt: doc.updatedAt, ...extra });
+/** Days saved so far, newest first */
+export async function strengthDays() {
+  if (!dbReady()) return { days: [] };
+  const docs = await StrengthDay.find({}, { day: 1, start: 1, points: 1, updatedAt: 1 }).sort({ day: -1 }).limit(120).lean();
+  return { days: docs.map((d) => ({ day: d.day, start: +d.start, points: d.points, savedAt: d.updatedAt })) };
+}
+/**
+ * Today's chart from currency-strength.com (they update every 5 minutes; we ask at most once a minute) and saved to MongoDB;
+ * with `day` (YYYY-MM-DD), a saved day from MongoDB. If their site is down, today's saved copy is shown instead.
+ */
+export async function fxStrength(day) {
+  if (day) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw Object.assign(new Error('day must be YYYY-MM-DD'), { status: 400 });
+    if (!dbReady()) throw Object.assign(new Error('The database is not connected'), { status: 503 });
+    const doc = await StrengthDay.findOne({ day }).lean();
+    if (!doc) throw Object.assign(new Error(`No saved currency strength for ${day}`), { status: 404 });
+    return fromDoc(doc);
+  }
+  return cached('fxs:cs', 60e3, async () => {
+    let out;
+    try { out = { window: '1d', interval: '5m', ...parseStrengthFeed(await get(STRENGTH_FEED, 'text')) }; }
+    catch (e) {
+      const doc = dbReady() ? await StrengthDay.findOne({}).sort({ day: -1 }).lean() : null;
+      if (doc) return fromDoc(doc, { stale: true, error: e.message });
+      throw e;
+    }
+    await saveStrengthDay(out).catch((e) => console.warn('currency strength not saved:', e.message));
+    return out;
+  });
 }
 
 // ── symbol search across every market Yahoo lists ──
