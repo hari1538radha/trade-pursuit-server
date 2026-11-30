@@ -253,35 +253,49 @@ export const _resetData = () => { cache.clear(); inflight.clear(); building.clea
 export const FX_PAIRS = [['EUR', 'EURUSD=X', true], ['GBP', 'GBPUSD=X', true], ['AUD', 'AUDUSD=X', true], ['NZD', 'NZDUSD=X', true], ['JPY', 'USDJPY=X', false], ['CHF', 'USDCHF=X', false], ['CAD', 'USDCAD=X', false]];
 export const CCYS = ['USD', ...FX_PAIRS.map((p) => p[0])];
 /**
+ * Cumulative currency strength, like a currency-strength meter.
  * pairs: { 'EURUSD=X': [[ms, o, h, l, c, v]], ... }; from: start time (ms) of the window.
- * Strength of a currency = the average % change, since the start, of its price in each of the other currencies.
- * Returns { t: [ms], series: { USD: [%...], EUR: [...] }, last: { USD: %, ... } }.
+ * For every bar, each currency's move = the average log change of its price in each of the other seven
+ * currencies over that bar; the line is the running total of those moves since the start, in points
+ * (1 point = 0.01%). The start is the last close before `from`, so the first bar's move counts.
+ * Returns { t: [ms], series: { USD: [pts...] }, last, mom1h (change over the last hour), unit: 'pts' }.
  */
-export function currencyStrength(pairs, from) {
-  const times = [...new Set(FX_PAIRS.flatMap(([, sym]) => (pairs[sym] || []).filter((b) => b[0] >= from).map((b) => b[0])))].sort((a, b) => a - b);
-  if (times.length < 2) return null;
+export function currencyStrength(pairs, from, now = Date.now()) {
+  const inWin = [...new Set(FX_PAIRS.flatMap(([, sym]) => (pairs[sym] || []).filter((b) => b[0] >= from).map((b) => b[0])))].sort((a, b) => a - b);
+  if (inWin.length < 2) return null;
+  const times = [inWin[0] - 1, ...inWin]; // slot 0 = the baseline (last close before the window)
   // units of each currency per US dollar, carried forward between bars
   const units = Object.fromEntries(CCYS.map((c) => [c, []]));
   for (const [c, sym, inv] of FX_PAIRS) {
     const bars = (pairs[sym] || []).slice().sort((a, b) => a[0] - b[0]);
     let k = 0, lastV = null;
-    for (const b of bars) { if (b[0] < times[0]) lastV = b[4]; else break; }
-    for (const t of times) {
-      while (k < bars.length && bars[k][0] <= t) { lastV = bars[k][4]; k++; }
+    times.forEach((t, i) => {
+      if (i === 0) { while (k < bars.length && bars[k][0] < inWin[0]) { lastV = bars[k][4]; k++; } }
+      else while (k < bars.length && bars[k][0] <= t) { lastV = bars[k][4]; k++; }
       units[c].push(lastV == null ? null : inv ? 1 / lastV : lastV);
-    }
+    });
+    if (units[c][0] == null) units[c][0] = units[c].find((v) => v != null) ?? null; // no history before the window: start flat
   }
   units.USD = times.map(() => 1);
   const have = CCYS.filter((c) => units[c].some((v) => v != null));
-  const first = Object.fromEntries(have.map((c) => [c, units[c].find((v) => v != null)]));
-  const series = {};
-  for (const c of have) {
-    series[c] = times.map((_, i) => {
-      const xs = have.filter((x) => x !== c && units[x][i] != null && units[c][i] != null).map((x) => ((units[x][i] / units[c][i]) / (first[x] / first[c]) - 1) * 100);
-      return xs.length ? +(xs.reduce((a, v) => a + v, 0) / xs.length).toFixed(4) : null;
-    });
+  const series = Object.fromEntries(have.map((c) => [c, [0]]));
+  for (let i = 1; i < times.length; i++) {
+    for (const c of have) {
+      const steps = have.filter((x) => x !== c && [units[x][i], units[x][i - 1], units[c][i], units[c][i - 1]].every((v) => v != null))
+        .map((x) => Math.log((units[x][i] / units[c][i]) / (units[x][i - 1] / units[c][i - 1])) * 1e4);
+      const step = steps.length ? steps.reduce((a, v) => a + v, 0) / steps.length : 0;
+      series[c].push(+(series[c][i - 1] + step).toFixed(3));
+    }
   }
-  return { t: times, series, last: Object.fromEntries(have.map((c) => [c, series[c].filter((v) => v != null).at(-1) ?? null])) };
+  // plot each bar at its close (open + bar length), the baseline at the first bar's open; the bar still forming at its latest time
+  const gaps = inWin.slice(1).map((t, i) => t - inWin[i]).sort((a, b) => a - b), bar = gaps[Math.floor(gaps.length / 2)] || 0;
+  const plotT = [inWin[0], ...inWin.map((t) => Math.min(t + bar, Math.max(t, now)))];
+  const n = times.length - 1, hAgo = plotT.findIndex((t) => t >= plotT[n] - 3600e3);
+  return {
+    t: plotT, series, unit: 'pts',
+    last: Object.fromEntries(have.map((c) => [c, series[c][n]])),
+    mom1h: Object.fromEntries(have.map((c) => [c, +(series[c][n] - series[c][Math.max(0, hAgo)]).toFixed(3)])),
+  };
 }
 /** Start of the current FX day: 17:00 New York (22:00 UTC in winter, 21:00 UTC in summer) */
 export function fxDayStart(now = Date.now()) {

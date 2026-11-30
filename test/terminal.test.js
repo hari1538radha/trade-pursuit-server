@@ -172,14 +172,22 @@ test('terminal: currency strength from the USD pairs', async () => {
   const { currencyStrength, fxDayStart, parseSearch } = await import('../src/lib/terminal/data.js');
   const t0 = Date.UTC(2026, 10, 30, 0), h = 3600e3;
   const flat = (v) => [[t0, v, v, v, v, 0], [t0 + h, v, v, v, v, 0]];
-  // EUR rises 1% against the dollar; everything else is unchanged
-  const pairs = { 'EURUSD=X': [[t0, 1.1, 1.1, 1.1, 1.1, 0], [t0 + h, 1.111, 1.111, 1.111, 1.111, 0]], 'GBPUSD=X': flat(1.3), 'AUDUSD=X': flat(0.65), 'NZDUSD=X': flat(0.58), 'USDJPY=X': flat(155), 'USDCHF=X': flat(0.8), 'USDCAD=X': flat(1.4) };
-  const r = currencyStrength(pairs, t0);
-  assert.equal(r.t.length, 2);
-  assert.ok(Math.abs(r.last.EUR - 1) < 1e-3, String(r.last.EUR)); // +1% against each of the other 7
-  // each other currency fell ~1% against EUR only: -1/7 % on average
-  for (const c of ['USD', 'GBP', 'JPY', 'CAD']) assert.ok(Math.abs(r.last[c] - (1 / 1.01 - 1) * 100 / 7) < 1e-3, `${c} ${r.last[c]}`);
-  assert.equal(r.series.USD[0], 0);
+  // EUR rises 1% against the dollar in the second bar; everything else is unchanged
+  const pairs = { 'EURUSD=X': [[t0 - h, 1.1, 1.1, 1.1, 1.1, 0], [t0, 1.1, 1.1, 1.1, 1.1, 0], [t0 + h, 1.111, 1.111, 1.111, 1.111, 0]], 'GBPUSD=X': flat(1.3), 'AUDUSD=X': flat(0.65), 'NZDUSD=X': flat(0.58), 'USDJPY=X': flat(155), 'USDCHF=X': flat(0.8), 'USDCAD=X': flat(1.4) };
+  const r = currencyStrength(pairs, t0, t0 + 10 * h);
+  assert.equal(r.unit, 'pts');
+  assert.deepEqual(r.t, [t0, t0 + h, t0 + 2 * h]); // baseline at the first bar's open, bars at their close
+  assert.equal(r.t.length, 3); // baseline + two bars
+  const up = Math.log(1.111 / 1.1) * 1e4; // ≈ 99.5 points against each of the other seven
+  assert.ok(Math.abs(r.last.EUR - up) < 1e-2, String(r.last.EUR));
+  for (const c of ['USD', 'GBP', 'JPY', 'CAD']) assert.ok(Math.abs(r.last[c] + up / 7) < 1e-2, `${c} ${r.last[c]}`);
+  assert.deepEqual(r.series.EUR.slice(0, 2), [0, 0]); // flat until EUR moves
+  // cumulative: a move that reverses comes back to zero
+  const back = { ...pairs, 'EURUSD=X': [...pairs['EURUSD=X'], [t0 + 2 * h, 1.1, 1.1, 1.1, 1.1, 0]] };
+  for (const k of Object.keys(back)) if (k !== 'EURUSD=X') back[k] = [...back[k], [t0 + 2 * h, back[k][0][4], back[k][0][4], back[k][0][4], back[k][0][4], 0]];
+  const rb = currencyStrength(back, t0, t0 + 10 * h);
+  assert.ok(Math.abs(rb.last.EUR) < 1e-2 && Math.abs(rb.series.EUR[2] - up) < 1e-2);
+  assert.ok(Math.abs(rb.mom1h.EUR + up) < 1e-2); // down over the last hour
   // FX day starts 17:00 New York: 22:00 UTC in winter
   assert.equal(new Date(fxDayStart(Date.UTC(2026, 11, 1, 9, 30))).toISOString(), '2026-11-30T22:00:00.000Z');
   assert.equal(new Date(fxDayStart(Date.UTC(2026, 6, 1, 9, 30))).toISOString(), '2026-06-30T21:00:00.000Z');
