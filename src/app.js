@@ -21,6 +21,8 @@ import marketRoutes from './routes/market.js';
 import adminRoutes from './routes/admin.js';
 import personalRoutes from './routes/personal.js';
 import terminalRoutes from './routes/terminal.js';
+import activityRoutes from './routes/activity.js';
+import leaderboardRoutes from './routes/leaderboard.js';
 import { getNews } from './lib/news.js';
 import { HttpError } from './lib/http.js';
 
@@ -54,6 +56,8 @@ export function createApp() {
   app.use('/api/trades', requireAuth, tradeRoutes);
   app.use('/api/accounts', requireAuth, accountRoutes);
   app.use('/api/plans', requireAuth, planRoutes);
+  app.use('/api/activity', requireAuth, activityRoutes); // usage log (super admin reads it)
+  app.use('/api/leaderboard', requireAuth, leaderboardRoutes); // funded account standings, everyone
   // Admin-only areas
   // (each admin sees only the sections the super admin has given them; the super admin sees all)
   app.use('/api/admin', requireAuth, requireAdmin, adminRoutes); // checks per route: traders / super admin

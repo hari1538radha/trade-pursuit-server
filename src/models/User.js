@@ -38,6 +38,8 @@ const userSchema = new mongoose.Schema(
       life: { type: mongoose.Schema.Types.Mixed, default: undefined },
       finance: { type: mongoose.Schema.Types.Mixed, default: undefined },
       layouts: { type: mongoose.Schema.Types.Mixed, default: undefined }, // page layouts (drag & resize)
+      scope: { type: String, enum: ['evals', 'funded'], default: undefined }, // Evals / Funded view, same on every device
+      country: { type: String, maxlength: 2, default: undefined }, // ISO code, for the flag on the leaderboard
       customFirms: { type: mongoose.Schema.Types.Mixed, default: undefined }, // firms you added or edited
       terminal: { type: mongoose.Schema.Types.Mixed, default: undefined }, // Terminal watchlists and preferences
       coach: {

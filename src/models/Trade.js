@@ -28,6 +28,8 @@ const tradeSchema = new mongoose.Schema(
     mae: Number,
     mfe: Number,
     exitReason: String,
+    exitHow: { type: String, default: '' }, // how it ended: sl | tp | manual | be
+    slMoved: { type: String, default: '' }, // moved the stop during the trade: no | tighter | wider
     playbook: String,
     targets: [String],
     confluences: [String],

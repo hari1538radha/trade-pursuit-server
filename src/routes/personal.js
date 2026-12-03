@@ -1,7 +1,7 @@
 // Admin-only personal tracking API (mounted behind requireAdmin).
 import { Router } from 'express';
 import { z } from 'zod';
-import { FinEntry, Emi, PropPurchase, PropPayout, DayLog, Holding } from '../models/Personal.js';
+import { FinEntry, Emi, PropPurchase, PropPayout, PropUpcoming, DayLog, Holding } from '../models/Personal.js';
 import { HttpError, parse, isObjectId } from '../lib/http.js';
 import { requireSuper } from '../middleware/auth.js';
 import { REVIEW_SOURCE, REVIEW_PURCHASES, REVIEW_PAYOUTS } from '../data/payoutReview.js';
@@ -74,6 +74,12 @@ export const holdingSchema = z.object({
 crud(r, '/money/holdings', Holding, holdingSchema, { start: -1 });
 crud(r, '/props/purchases', PropPurchase, purchaseSchema);
 crud(r, '/props/payouts', PropPayout, payoutSchema);
+export const upcomingSchema = z.object({
+  date: ymd, firm: str(60).min(1), expected: num.nonnegative(), split: num.min(0).max(100).nullable().optional(), method: str(30).optional(),
+  accountId: str(40).optional(), account: str(60).optional(), status: z.enum(['pending', 'received', 'denied']).optional(),
+  received: num.nonnegative().nullable().optional(), receivedAt: ymd.nullable().optional(), reason: str(200).optional(), firstDate: ymd.nullable().optional(), note: str(300).optional(),
+});
+crud(r, '/props/upcoming', PropUpcoming, upcomingSchema, { date: 1, createdAt: 1 });
 
 // Bulk import (e.g. a statement or CSV); skips rows already present (same date, firm and amount)
 async function importRows(userId, b) {

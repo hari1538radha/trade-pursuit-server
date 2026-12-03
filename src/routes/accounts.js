@@ -26,6 +26,10 @@ const accountInput = z.object({
   paid: num,
   startBalance: num,
   payouts: z.array(z.object({ amount: z.coerce.number(), date: z.string() })).max(200).optional(),
+  // Funded payout terms: days between payouts, smallest payout, your profit split (%)
+  payoutEvery: z.coerce.number().int().min(1).max(90).optional().nullable(),
+  minPayout: num,
+  split: z.coerce.number().min(1).max(100).optional().nullable(),
   rules: z
     .object({ profitTarget: num, maxLoss: num, maxLossType: z.string().optional(), dailyLoss: num, minDays: num, minTrades: num, consistency: z.string().optional().nullable() })
     .optional(),

@@ -25,6 +25,8 @@ export const tradeInput = z.object({
   stopLoss: num, target: num, mae: num, mfe: num,
   partials: leg, addOns: leg,
   exitReason: z.string().max(80).optional().nullable(),
+  exitHow: z.enum(['', 'sl', 'tp', 'manual', 'be']).optional(),
+  slMoved: z.enum(['', 'no', 'tighter', 'wider']).optional(),
   playbook: z.string().max(60).optional().nullable(),
   targets: strs, confluences: strs, confirmations: strs, bonus: strs, emotionsPos: strs, emotionsNeg: strs,
   postLoss: z.string().max(60).optional(),

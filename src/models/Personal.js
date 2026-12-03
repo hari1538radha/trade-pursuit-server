@@ -59,6 +59,24 @@ export const PropPayout = mongoose.model('PropPayout', json(new mongoose.Schema(
   src: { type: String, default: '' },
 }, { timestamps: true })));
 
+// Payouts you expect but haven't received: confirmed (moved to payouts), rescheduled or denied after the date
+export const PropUpcoming = mongoose.model('PropUpcoming', json(new mongoose.Schema({
+  ...own,
+  date: { type: String, required: true }, // expected date
+  firm: { type: String, required: true, maxlength: 60 },
+  expected: { type: Number, required: true }, // USD you expect to receive
+  split: Number, // %
+  method: { type: String, default: '', maxlength: 30 }, // Rise, crypto, bank…
+  accountId: { type: String, default: '' }, // funded account on the Propfirm page, if any
+  account: { type: String, default: '', maxlength: 60 },
+  status: { type: String, enum: ['pending', 'received', 'denied'], default: 'pending' },
+  received: Number, // USD actually received
+  receivedAt: String,
+  reason: { type: String, default: '', maxlength: 200 }, // why it was denied
+  firstDate: String, // the date first expected (kept when rescheduled)
+  note: { type: String, default: '', maxlength: 300 },
+}, { timestamps: true })));
+
 // One lifestyle log per day
 const dayLog = new mongoose.Schema({
   ...own,
