@@ -1,6 +1,7 @@
 // The owner's own payout review. Only the super admin can import it (POST /api/me/props/import-review).
-// From 'Funded Account Purchases vs Payouts' review (Sep 2025 – 27 Oct 2026):
+// From 'Funded Account Purchases vs Payouts' review (Sep 2025 – 27 Oct 2026), synced with the Niyo statement to 26 Nov 2026:
 // Niyo card statement purchases (not bank-verified), October purchases you reported, Rise payout history.
+// A row with `was` corrects one imported earlier with that date and fee (the import updates it in place instead of adding it again).
 export const REVIEW_SOURCE = 'Funded Account Payout vs Purchase Review, Oct 2026';
 export const REVIEW_PURCHASES = [
 {
@@ -564,22 +565,72 @@ export const REVIEW_PURCHASES = [
 "status": ""
 },
 {
-"date": "2026-10-01",
+"date": "2026-10-14",
 "firm": "FundingPips",
-"fee": 70.0,
-"inr": null,
+"fee": 76.0,
+"inr": 7246.24,
 "program": "10K 2-Step Pro",
 "status": "breached",
-"note": "October purchase, exact date not recorded. Both steps cleared, master breached."
+"note": "Both steps cleared, master breached.",
+"was": { "date": "2026-10-01", "fee": 70.0 }
 },
 {
-"date": "2026-10-01",
+"date": "2026-10-26",
 "firm": "FundedNext",
-"fee": 59.0,
-"inr": null,
+"fee": 59.99,
+"inr": 5697.98,
 "program": "10K 2-Step Pro",
 "status": "passed",
-"note": "October purchase, exact date not recorded. Challenge cleared, waiting for master."
+"note": "Challenge cleared, waiting for master.",
+"was": { "date": "2026-10-01", "fee": 59.0 }
+},
+{
+"date": "2026-11-06",
+"firm": "FundingPips",
+"fee": 57.6,
+"inr": 5448.35,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-11-18",
+"firm": "FundedNext",
+"fee": 20.0,
+"inr": 1875.64,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-11-22",
+"firm": "FundingPips",
+"fee": 208.26,
+"inr": 19414.56,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-11-23",
+"firm": "FundingPips",
+"fee": 152.1,
+"inr": 14179.17,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-11-24",
+"firm": "FundingPips",
+"fee": 56.16,
+"inr": 5235.39,
+"note": "",
+"status": ""
+},
+{
+"date": "2026-11-26",
+"firm": "FundingPips",
+"fee": 55.44,
+"inr": 5143.86,
+"note": "",
+"status": ""
 }
 ];
 export const REVIEW_PAYOUTS = [

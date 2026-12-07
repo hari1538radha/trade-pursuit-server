@@ -136,3 +136,37 @@ test('permissions: allows() rules', async () => {
   assert.equal(allows('user', undefined, 'notes'), false);
   assert.deepEqual(cleanPerms(['notes', 'notes', 'hack', 'terminal:EQ']), ['notes', 'terminal:EQ']);
 });
+
+test('super admin review sync: adds new statement rows and fixes corrected ones in place', async () => {
+  const { PropPurchase, PropPayout } = await import('../src/models/Personal.js');
+  const { REVIEW_PURCHASES, REVIEW_PAYOUTS } = await import('../src/data/payoutReview.js');
+  const as = (t, m, p) => request(app)[m](p).set('Authorization', `Bearer ${t}`);
+  // An in-memory store standing in for MongoDB, holding what the earlier (Oct 2026) import saved
+  const buys = REVIEW_PURCHASES.filter((p) => p.date < '2026-10-02').map(({ was, ...p }) => ({ ...p, ...(was || {}), user: 'me' }))
+    .concat(REVIEW_PURCHASES.filter((p) => p.was).map(({ was, ...p }) => ({ ...p, ...was, user: 'me' }))) // the two October rows, as first saved
+    .filter((p, i, a) => a.findIndex((x) => x === p) === i);
+  const pays = REVIEW_PAYOUTS.map((p) => ({ ...p, user: 'me' }));
+  const saved = { buys: buys.filter((p) => !REVIEW_PURCHASES.some((r) => r.was && r.date === p.date && r.firm === p.firm)), pays };
+  const orig = { f: PropPurchase.find, u: PropPurchase.findOneAndUpdate, i: PropPurchase.insertMany, pf: PropPayout.find, pi: PropPayout.insertMany };
+  PropPurchase.find = () => ({ lean: async () => saved.buys });
+  PropPurchase.findOneAndUpdate = async (q, { $set }) => { const x = saved.buys.find((p) => p.firm === q.firm && p.date === q.date && p.fee === q.fee); if (x) Object.assign(x, $set); return x || null; };
+  PropPurchase.insertMany = async (xs) => { saved.buys.push(...xs); return xs; };
+  PropPayout.find = () => ({ lean: async () => saved.pays });
+  PropPayout.insertMany = async (xs) => { saved.pays.push(...xs); return xs; };
+  try {
+    const before = saved.buys.length;
+    const r1 = await as(superToken, 'post', '/api/me/props/import-review');
+    assert.equal(r1.status, 200);
+    assert.equal(r1.body.updated, 2); // the two October purchases get their real date and amount
+    assert.equal(saved.buys.length, REVIEW_PURCHASES.length); // nothing doubled
+    assert.equal(r1.body.purchases, REVIEW_PURCHASES.length - before);
+    assert.ok(!saved.buys.some((p) => p.date === '2026-10-01'));
+    assert.ok(saved.buys.some((p) => p.date === '2026-10-14' && p.fee === 76 && p.status === 'breached'));
+    const r2 = await as(superToken, 'post', '/api/me/props/import-review'); // running it again changes nothing
+    assert.deepEqual([r2.body.purchases, r2.body.payouts, r2.body.updated], [0, 0, 0]);
+    assert.equal(saved.buys.length, REVIEW_PURCHASES.length);
+  } finally {
+    Object.assign(PropPurchase, { find: orig.f, findOneAndUpdate: orig.u, insertMany: orig.i });
+    Object.assign(PropPayout, { find: orig.pf, insertMany: orig.pi });
+  }
+});

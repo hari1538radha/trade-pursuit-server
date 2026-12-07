@@ -107,10 +107,23 @@ r.post('/props/import', async (req, res) => {
   res.json(await importRows(req.userId, b));
 });
 // The owner's Oct 2026 review: super admin only (it is the owner's own history)
-r.post('/props/import-review', requireSuper, async (req, res) => res.json(await importRows(req.userId, {
-  purchases: REVIEW_PURCHASES.map((p) => ({ ...p, inr: p.inr ?? null, src: REVIEW_SOURCE })),
-  payouts: REVIEW_PAYOUTS.map((p) => ({ ...p, src: REVIEW_SOURCE })),
-})));
+// Running it again syncs: new statement rows are added, and a row with `was` corrects the one imported earlier
+// (same firm, old date and fee) in place, so a purchase whose date or amount was fixed isn't counted twice.
+r.post('/props/import-review', requireSuper, async (req, res) => {
+  let updated = 0;
+  for (const { was, ...p } of REVIEW_PURCHASES.filter((x) => x.was)) {
+    const done = await PropPurchase.findOneAndUpdate(
+      { user: req.userId, firm: p.firm, date: was.date, fee: was.fee },
+      { $set: { date: p.date, fee: p.fee, inr: p.inr ?? null, note: p.note, src: REVIEW_SOURCE } },
+    );
+    if (done) updated++;
+  }
+  const out = await importRows(req.userId, {
+    purchases: REVIEW_PURCHASES.map(({ was, ...p }) => ({ ...p, inr: p.inr ?? null, src: REVIEW_SOURCE })),
+    payouts: REVIEW_PAYOUTS.map((p) => ({ ...p, src: REVIEW_SOURCE })),
+  });
+  res.json({ ...out, updated, skipped: Math.max(0, out.skipped - updated) });
+});
 
 // Lifestyle: one log per day
 r.get('/life/days', async (req, res) => {
