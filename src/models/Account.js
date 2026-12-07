@@ -34,7 +34,7 @@ const accountSchema = new mongoose.Schema(
     status: { type: String, enum: ['active', 'passed', 'failed', 'archived'], default: 'active' },
     paid: { type: Number, default: 0 },
     startBalance: Number, // balance when added (defaults to size)
-    payouts: [{ amount: Number, date: String, _id: false }],
+    payouts: [{ amount: Number, date: String, gross: Number, charges: { rise: Number, bank: Number, other: Number }, _id: false }], // amount = received after charges
     payoutEvery: Number, // funded: days between payouts (e.g. 14)
     minPayout: Number, // funded: smallest payout the firm pays ($)
     split: Number, // funded: your profit split (%)

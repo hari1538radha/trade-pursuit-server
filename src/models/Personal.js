@@ -50,7 +50,8 @@ export const PropPayout = mongoose.model('PropPayout', json(new mongoose.Schema(
   date: { type: String, required: true },
   firm: { type: String, required: true, maxlength: 60 },
   gross: { type: Number, required: true },
-  fee: { type: Number, default: 0 },
+  fee: { type: Number, default: 0 }, // total charges
+  charges: { rise: Number, bank: Number, other: Number }, // what makes up fee, when known
   net: { type: Number, required: true },
   inr: Number,
   account: { type: String, default: '', maxlength: 60 },

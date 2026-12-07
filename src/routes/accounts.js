@@ -6,6 +6,7 @@ import { HttpError, parse } from '../lib/http.js';
 
 const r = Router();
 const num = z.coerce.number().finite().optional().nullable();
+const chargesInput = z.object({ rise: num, bank: num, other: num }).optional().nullable();
 const accountInput = z.object({
   name: z.string().trim().min(1).max(60),
   firmId: z.string().max(60).optional(),
@@ -25,7 +26,8 @@ const accountInput = z.object({
   status: z.enum(['active', 'passed', 'failed', 'archived']).optional(),
   paid: num,
   startBalance: num,
-  payouts: z.array(z.object({ amount: z.coerce.number(), date: z.string() })).max(200).optional(),
+  // amount = what you received; gross = what the firm paid out; charges = Rise / bank / other taken in between (USD)
+  payouts: z.array(z.object({ amount: z.coerce.number(), date: z.string(), gross: num, charges: chargesInput })).max(200).optional(),
   // Funded payout terms: days between payouts, smallest payout, your profit split (%)
   payoutEvery: z.coerce.number().int().min(1).max(90).optional().nullable(),
   minPayout: num,

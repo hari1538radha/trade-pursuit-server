@@ -53,6 +53,7 @@ export const purchaseSchema = z.object({
 });
 export const payoutSchema = z.object({
   date: ymd, firm: str(60).min(1), gross: num.nonnegative(), fee: num.nonnegative().optional(), net: num.nonnegative(),
+  charges: z.object({ rise: num.nonnegative().optional(), bank: num.nonnegative().optional(), other: num.nonnegative().optional() }).nullable().optional(),
   inr: num.nonnegative().nullable().optional(), account: str(60).optional(), ref: str(60).optional(), note: str(300).optional(), src: str(80).optional(),
 });
 const n0 = num.nullable().optional();
