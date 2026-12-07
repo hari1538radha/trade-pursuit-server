@@ -1,6 +1,8 @@
 // The owner's own payout review. Only the super admin can import it (POST /api/me/props/import-review).
 // From 'Funded Account Purchases vs Payouts' review (Sep 2025 – 27 Oct 2026), synced with the Niyo statement to 26 Nov 2026:
 // Niyo card statement purchases (not bank-verified), October purchases you reported, Rise payout history.
+// Payouts: from the Rise invoices and withdrawal history. Rupee withdrawals are valued at that day's USD/INR close,
+// so the gap between the payout and the rupees received shows up as a charge ('other' = conversion cost).
 // A row with `was` corrects one imported earlier with that date and fee (the import updates it in place instead of adding it again).
 export const REVIEW_SOURCE = 'Funded Account Payout vs Purchase Review, Oct 2026';
 export const REVIEW_PURCHASES = [
@@ -635,43 +637,90 @@ export const REVIEW_PURCHASES = [
 ];
 export const REVIEW_PAYOUTS = [
 {
-"date": "2026-05-15",
+"date": "2026-05-26",
 "firm": "Alpha Capital",
 "gross": 698,
-"fee": 0,
-"net": 698,
+"fee": 2.52,
+"charges": {
+"rise": 2.52
+},
+"net": 695.48,
 "account": "",
 "ref": "",
-"note": "May 2026, exact day not recorded; reported as the amount received"
+"note": "Rise credit; withdrawn to crypto wallets (CoinSwitch, Coinbase, CoinDCX)",
+"was": {
+"date": "2026-05-15",
+"net": 698
+}
 },
 {
 "date": "2026-09-29",
 "firm": "FundingPips",
 "gross": 516,
 "fee": 25,
+"charges": {
+"rise": 25
+},
 "net": 491,
 "account": "Rise 20826945",
 "ref": "c09b4ed698c1",
-"note": "Paid out to HDFC Current Account"
+"note": "Paid out to HDFC Current Account ($491 withdrawal)",
+"was": {
+"date": "2026-09-29",
+"net": 491
+}
 },
 {
 "date": "2026-10-13",
 "firm": "FundingPips",
 "gross": 520,
-"fee": 10,
-"net": 510,
+"fee": 21.84,
+"charges": {
+"rise": 10,
+"other": 11.84
+},
+"net": 498.16,
+"inr": 47504.29,
 "account": "Rise 20826945",
 "ref": "c303f3435419",
-"note": "Paid out to INR bank \u2022\u20225130"
+"note": "Paid out to INR bank ••5130. Received ₹47,504.29; valued at the day's close of ₹95.36 per $ — 'other' is the conversion cost",
+"was": {
+"date": "2026-10-13",
+"net": 510
+}
 },
 {
 "date": "2026-10-22",
 "firm": "FundingPips",
 "gross": 503,
-"fee": 10,
-"net": 493,
+"fee": 21.06,
+"charges": {
+"rise": 10,
+"other": 11.06
+},
+"net": 481.94,
+"inr": 45697.5,
 "account": "Rise 20996789",
 "ref": "a86218f1913f",
-"note": "INR bank \u2022\u20225130 \u00b7 live master"
+"note": "INR bank ••5130 · live master. Received ₹45,697.50; valued at the day's close of ₹94.82 per $ — 'other' is the conversion cost",
+"was": {
+"date": "2026-10-22",
+"net": 493
+}
+},
+{
+"date": "2026-11-06",
+"firm": "FundingPips",
+"gross": 793,
+"fee": 27.43,
+"charges": {
+"rise": 10,
+"other": 17.43
+},
+"net": 765.57,
+"inr": 71879.41,
+"account": "Rise 20996789",
+"ref": "6d2f2b9a6fb6",
+"note": "INR bank ••5130 · live master. Rise fee assumed $10 like the October INR withdrawals. Received ₹71,879.41; valued at the day's close of ₹93.89 per $ — 'other' is the conversion cost"
 }
 ];

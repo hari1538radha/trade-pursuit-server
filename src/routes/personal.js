@@ -106,21 +106,27 @@ r.post('/props/import', async (req, res) => {
   if (req.role !== 'superadmin' && [...b.purchases, ...b.payouts].some((x) => x.src === REVIEW_SOURCE)) throw new HttpError(403, "That review is the owner's own history and can't be imported here. Add your own purchases and payouts instead.");
   res.json(await importRows(req.userId, b));
 });
-// The owner's Oct 2026 review: super admin only (it is the owner's own history)
+// Corrects one row imported earlier (found by its old key) when anything in it differs; returns 1 if it changed
+async function correct(Model, q, set) {
+  const x = await Model.findOne(q).lean();
+  if (!x || Object.entries(set).every(([k, v]) => JSON.stringify(x[k] ?? null) === JSON.stringify(v ?? null))) return 0;
+  await Model.updateOne({ _id: x._id }, { $set: set });
+  return 1;
+}
+// The owner's review: super admin only (it is the owner's own history).
 // Running it again syncs: new statement rows are added, and a row with `was` corrects the one imported earlier
-// (same firm, old date and fee) in place, so a purchase whose date or amount was fixed isn't counted twice.
+// (found by its old date and amount) in place, so a purchase or payout that was fixed isn't counted twice.
 r.post('/props/import-review', requireSuper, async (req, res) => {
   let updated = 0;
   for (const { was, ...p } of REVIEW_PURCHASES.filter((x) => x.was)) {
-    const done = await PropPurchase.findOneAndUpdate(
-      { user: req.userId, firm: p.firm, date: was.date, fee: was.fee },
-      { $set: { date: p.date, fee: p.fee, inr: p.inr ?? null, note: p.note, src: REVIEW_SOURCE } },
-    );
-    if (done) updated++;
+    updated += await correct(PropPurchase, { user: req.userId, firm: p.firm, date: was.date, fee: was.fee }, { date: p.date, fee: p.fee, inr: p.inr ?? null, note: p.note, src: REVIEW_SOURCE });
+  }
+  for (const { was, ...p } of REVIEW_PAYOUTS.filter((x) => x.was)) {
+    updated += await correct(PropPayout, { user: req.userId, firm: p.firm, date: was.date, net: was.net }, { ...p, src: REVIEW_SOURCE });
   }
   const out = await importRows(req.userId, {
     purchases: REVIEW_PURCHASES.map(({ was, ...p }) => ({ ...p, inr: p.inr ?? null, src: REVIEW_SOURCE })),
-    payouts: REVIEW_PAYOUTS.map((p) => ({ ...p, src: REVIEW_SOURCE })),
+    payouts: REVIEW_PAYOUTS.map(({ was, ...p }) => ({ ...p, src: REVIEW_SOURCE })),
   });
   res.json({ ...out, updated, skipped: Math.max(0, out.skipped - updated) });
 });

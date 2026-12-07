@@ -145,19 +145,31 @@ test('super admin review sync: adds new statement rows and fixes corrected ones 
   const buys = REVIEW_PURCHASES.filter((p) => p.date < '2026-10-02').map(({ was, ...p }) => ({ ...p, ...(was || {}), user: 'me' }))
     .concat(REVIEW_PURCHASES.filter((p) => p.was).map(({ was, ...p }) => ({ ...p, ...was, user: 'me' }))) // the two October rows, as first saved
     .filter((p, i, a) => a.findIndex((x) => x === p) === i);
-  const pays = REVIEW_PAYOUTS.map((p) => ({ ...p, user: 'me' }));
+  const pays = REVIEW_PAYOUTS.filter((p) => p.was).map(({ was, ...p }) => ({ ...p, ...was, user: 'me' })); // payouts as first saved
   const saved = { buys: buys.filter((p) => !REVIEW_PURCHASES.some((r) => r.was && r.date === p.date && r.firm === p.firm)), pays };
-  const orig = { f: PropPurchase.find, u: PropPurchase.findOneAndUpdate, i: PropPurchase.insertMany, pf: PropPayout.find, pi: PropPayout.insertMany };
+  const orig = { f: PropPurchase.find, o: PropPurchase.findOne, u: PropPurchase.updateOne, i: PropPurchase.insertMany, pf: PropPayout.find, po: PropPayout.findOne, pu: PropPayout.updateOne, pi: PropPayout.insertMany };
   PropPurchase.find = () => ({ lean: async () => saved.buys });
-  PropPurchase.findOneAndUpdate = async (q, { $set }) => { const x = saved.buys.find((p) => p.firm === q.firm && p.date === q.date && p.fee === q.fee); if (x) Object.assign(x, $set); return x || null; };
+  const stub = (list, amt) => ({
+    findOne: (q) => ({ lean: async () => list().find((p) => p.firm === q.firm && p.date === q.date && p[amt] === q[amt]) || null }),
+    updateOne: async (q, { $set }) => { Object.assign(q._id, $set); }, // _id is the row itself in this stub
+  });
+  const sb = stub(() => saved.buys, 'fee'), sp = stub(() => saved.pays, 'net');
+  PropPurchase.findOne = (q) => ({ lean: async () => { const x = await sb.findOne(q).lean(); return x && Object.assign(x, { _id: x }) && x; } });
+  PropPurchase.updateOne = sb.updateOne;
   PropPurchase.insertMany = async (xs) => { saved.buys.push(...xs); return xs; };
   PropPayout.find = () => ({ lean: async () => saved.pays });
+  PropPayout.findOne = (q) => ({ lean: async () => { const x = await sp.findOne(q).lean(); return x && Object.assign(x, { _id: x }) && x; } });
+  PropPayout.updateOne = sp.updateOne;
   PropPayout.insertMany = async (xs) => { saved.pays.push(...xs); return xs; };
   try {
     const before = saved.buys.length;
     const r1 = await as(superToken, 'post', '/api/me/props/import-review');
     assert.equal(r1.status, 200);
-    assert.equal(r1.body.updated, 2); // the two October purchases get their real date and amount
+    assert.equal(r1.body.updated, 2 + REVIEW_PAYOUTS.filter((p) => p.was).length); // October purchases + payouts corrected in place
+    assert.equal(r1.body.payouts, 1); // the new Nov payout
+    assert.equal(saved.pays.length, REVIEW_PAYOUTS.length);
+    assert.ok(saved.pays.every((p) => !('was' in p)) && saved.pays.find((p) => p.date === '2026-10-13').charges.rise === 10);
+    assert.ok(!saved.pays.some((p) => p.date === '2026-05-15'));
     assert.equal(saved.buys.length, REVIEW_PURCHASES.length); // nothing doubled
     assert.equal(r1.body.purchases, REVIEW_PURCHASES.length - before);
     assert.ok(!saved.buys.some((p) => p.date === '2026-10-01'));
@@ -166,7 +178,7 @@ test('super admin review sync: adds new statement rows and fixes corrected ones 
     assert.deepEqual([r2.body.purchases, r2.body.payouts, r2.body.updated], [0, 0, 0]);
     assert.equal(saved.buys.length, REVIEW_PURCHASES.length);
   } finally {
-    Object.assign(PropPurchase, { find: orig.f, findOneAndUpdate: orig.u, insertMany: orig.i });
-    Object.assign(PropPayout, { find: orig.pf, insertMany: orig.pi });
+    Object.assign(PropPurchase, { find: orig.f, findOne: orig.o, updateOne: orig.u, insertMany: orig.i });
+    Object.assign(PropPayout, { find: orig.pf, findOne: orig.po, updateOne: orig.pu, insertMany: orig.pi });
   }
 });
