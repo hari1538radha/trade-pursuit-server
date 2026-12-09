@@ -32,7 +32,19 @@ const userSchema = new mongoose.Schema(
         enabled: { type: Boolean, default: false },
         dailyLossLimit: { type: Number, default: 0 },
         maxTradesPerDay: { type: Number, default: 0 },
+        lock: { type: Boolean, default: true }, // past a limit, logging a trade needs a written reason
+        inLossLimit: { type: Number, default: 0 }, // Indian markets, ₹
+        inMaxTrades: { type: Number, default: 0 },
+        maxLossStreak: { type: Number, default: 2 }, // losses in a row before a forced break
+        cooldownMin: { type: Number, default: 30 },
       },
+      hiddenPages: { type: [String], default: undefined }, // My pages: pages switched off in the menus
+      home: { type: mongoose.Schema.Types.Mixed, default: undefined }, // Home sections: order and which are hidden
+      india: { type: mongoose.Schema.Types.Mixed, default: undefined }, // Indian broker fees
+      learnGoal: { type: Number, default: undefined }, // daily learning minutes
+      notify: { type: mongoose.Schema.Types.Mixed, default: undefined }, // morning brief / evening check-in times
+      tagline: { type: String, maxlength: 60, default: undefined }, // shown under your name on Profile
+      avatar: { type: String, maxlength: 400_000, default: undefined }, // small JPEG data URL
       donts: { type: [String], default: [] }, // trader's own 'never do this' list
       // Admin personal tracking: lifestyle targets/habits/diet plan, money settings (₹ per $ etc.)
       life: { type: mongoose.Schema.Types.Mixed, default: undefined },

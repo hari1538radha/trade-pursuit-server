@@ -13,7 +13,7 @@ export const config = {
   // Defaults to the owner's username; SUPER_ADMINS (comma-separated) overrides it.
   // Google Gemini for the food log (calories from a typed meal or a photo) and the coach review
   geminiKey: process.env.GEMINI_API_KEY || '',
-  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-flash-latest', // Google's alias for its newest Flash; if it fails the server finds another
   // Web push (reminders on iPhone Home Screen web apps and desktop browsers). Make keys with: npm run vapid
   vapidPublic: process.env.VAPID_PUBLIC_KEY || '',
   vapidPrivate: process.env.VAPID_PRIVATE_KEY || '',

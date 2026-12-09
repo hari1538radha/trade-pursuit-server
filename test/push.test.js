@@ -52,3 +52,27 @@ test('push routes: sign-in, key, setup and validation', async () => {
   assert.equal((await request(app).post('/api/push/subscribe').set('Authorization', auth).send({ endpoint: sub.endpoint })).status, 400);
   [config.vapidPublic, config.vapidPrivate] = keep;
 });
+
+test('reminder text: list icon, time, note, priority, repeat, how many more, buttons', () => {
+  const p = JSON.parse(payloadFor({ _id: '64b0000000000000000000aa', title: 'Backtest gold S&D', note: '20 trades, London', list: 'Trading', time: '19:00', priority: 2, repeat: 'daily' }, { userId: '64b000000000000000000021', more: 2 }));
+  assert.equal(p.title, '📈 Trading · 19:00');
+  assert.equal(p.body, 'Backtest gold S&D\n20 trades, London\n⚑ Must do · every day · 2 more today');
+  assert.equal(p.url, '/todos?remind=64b0000000000000000000aa');
+  assert.deepEqual(p.actions.map((a) => a.action), ['done', 'snooze-5', 'snooze-10']);
+  const tok = jwt.verify(p.token, config.jwtSecret);
+  assert.equal(tok.todo, '64b0000000000000000000aa');
+});
+
+test('snooze, later and notification buttons validate', async () => {
+  const as = (m, path) => request(app)[m](path).set('Authorization', auth);
+  assert.equal((await as('post', '/api/push/snooze').send({ id: '64b0000000000000000000aa', minutes: 7 })).status, 400);
+  assert.equal((await as('post', '/api/push/snooze').send({ id: 'nope', minutes: 5 })).status, 404);
+  assert.equal((await request(app).post('/api/push/snooze').send({ id: 'x', minutes: 5 })).status, 401);
+  assert.equal((await as('post', '/api/push/later').send({ at: new Date(Date.now() + 3 * 864e5).toISOString(), title: 'x' })).status, 400);
+  assert.equal((await as('post', '/api/push/later').send({ at: 'soon', title: 'x' })).status, 400);
+  assert.equal((await as('post', '/api/push/later').send({ at: new Date().toISOString(), title: 'x', url: 'https://evil.example' })).status, 400);
+  // Buttons work without sign-in but need a valid token
+  assert.equal((await request(app).post('/api/push/action').send({ token: 'garbage', action: 'done' })).status, 401);
+  assert.equal((await request(app).post('/api/push/action').send({ token: jwt.sign({ sub: 'x', k: 'other' }, config.jwtSecret), action: 'done' })).status, 401);
+  assert.equal((await request(app).post('/api/push/action').send({ token: 'x', action: 'snooze-7' })).status, 400);
+});

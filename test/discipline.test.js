@@ -91,3 +91,60 @@ test('tidy helpers cap and trim', () => {
   const r = tidyReview({ headline: 'Good', wins: ['a', 'b', 'c', 'd'], fixes: 'nope', tomorrow: [''] });
   assert.deepEqual(r, { headline: 'Good', wins: ['a', 'b', 'c'], fixes: [], tomorrow: [] });
 });
+
+test('Gemini: finds another Flash model when the set one is gone or has no free quota', async () => {
+  const { _resetModel, aiStatus } = await import('../src/lib/gemini.js');
+  const keep = config.geminiKey;
+  config.geminiKey = 'k';
+  _resetModel();
+  const calls = [];
+  const ok = (text) => ({ ok: true, status: 200, json: async () => ({ candidates: [{ content: { parts: [{ text }] } }] }) });
+  _setFetch(async (url) => {
+    calls.push(url.replace('https://generativelanguage.googleapis.com/v1beta/', ''));
+    if (url.includes('/models?')) return { ok: true, status: 200, json: async () => ({ models: [
+      { name: 'models/gemini-9.1-flash-lite', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-9.1-flash', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-9.0-flash', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/gemini-9.1-flash-image', supportedGenerationMethods: ['generateContent'] },
+      { name: 'models/text-embedding-9', supportedGenerationMethods: ['embedContent'] },
+    ] }) };
+    if (url.includes('gemini-flash-latest')) return { ok: false, status: 404, json: async () => ({ error: { message: 'models/gemini-flash-latest is not found' } }) };
+    if (url.includes('gemini-9.1-flash:')) return { ok: false, status: 429, json: async () => ({ error: { message: 'Quota exceeded, limit: 0', status: 'RESOURCE_EXHAUSTED' } }) };
+    if (url.includes('gemini-9.0-flash:')) return ok('{"ok":true}');
+    throw new Error('unexpected ' + url);
+  });
+  const s = await aiStatus();
+  assert.equal(s.ok, true);
+  assert.equal(s.model, 'gemini-9.0-flash');
+  assert.ok(calls.some((c) => c.startsWith('models?')));
+  // Next call goes straight to the model that worked
+  calls.length = 0;
+  await aiStatus();
+  assert.deepEqual(calls, ['models/gemini-9.0-flash:generateContent']);
+  // A bad key is explained in plain words
+  _resetModel();
+  _setFetch(async () => ({ ok: false, status: 400, json: async () => ({ error: { message: 'API key not valid. Please pass a valid API key.' } }) }));
+  const bad = await aiStatus();
+  assert.equal(bad.ok, false);
+  assert.match(bad.error, /not valid/);
+  config.geminiKey = '';
+  assert.match((await aiStatus()).error, /GEMINI_API_KEY/);
+  _setFetch(null); _resetModel();
+  config.geminiKey = keep;
+});
+
+test('account settings keep the new keys (page toggles, guard, broker, notify, profile)', async () => {
+  const { User } = await import('../src/models/User.js');
+  const u = new User({ username: 'ak', passwordHash: 'x', settings: {
+    hiddenPages: ['news'], home: { order: ['news'] }, india: { broker: { perOrder: 20 } }, learnGoal: 90,
+    notify: { morning: '08:30' }, tagline: 'Gold scalper', avatar: 'data:image/jpeg;base64,AA',
+    guardrails: { enabled: true, lock: false, inLossLimit: 5000, inMaxTrades: 3, maxLossStreak: 3, cooldownMin: 45 },
+  } });
+  const s = u.toObject().settings;
+  assert.deepEqual(s.hiddenPages, ['news']);
+  assert.equal(s.learnGoal, 90);
+  assert.equal(s.india.broker.perOrder, 20);
+  assert.equal(s.notify.morning, '08:30');
+  assert.equal(s.tagline, 'Gold scalper');
+  assert.deepEqual({ ...s.guardrails }, { enabled: true, dailyLossLimit: 0, maxTradesPerDay: 0, lock: false, inLossLimit: 5000, inMaxTrades: 3, maxLossStreak: 3, cooldownMin: 45 });
+});

@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import rateLimit from 'express-rate-limit';
 import { FinEntry, Emi, PropPurchase, PropPayout, PropUpcoming, DayLog, Holding, Todo, Challenge, LearnLog } from '../models/Personal.js';
-import { askJSON, FOOD_PROMPT, tidyFood, REVIEW_PROMPT, tidyReview } from '../lib/gemini.js';
+import { askJSON, FOOD_PROMPT, tidyFood, REVIEW_PROMPT, tidyReview, aiStatus } from '../lib/gemini.js';
 import { HttpError, parse, isObjectId } from '../lib/http.js';
 import { requireSuper } from '../middleware/auth.js';
 import { REVIEW_SOURCE, REVIEW_PURCHASES, REVIEW_PAYOUTS } from '../data/payoutReview.js';
@@ -204,6 +204,7 @@ r.post('/life/food-ai', aiLimit, async (req, res) => {
     .refine((x) => x.text || x.image, 'Type the meal or add a photo'), req.body);
   res.json(tidyFood(await askJSON(FOOD_PROMPT(b.text) + (b.meal ? `\nThis was ${b.meal}.` : ''), b.image), b.meal));
 });
+r.get('/life/ai-status', aiLimit, async (_req, res) => res.json(await aiStatus()));
 r.post('/life/ai-review', aiLimit, async (req, res) => {
   const b = parse(z.object({ stats: z.record(z.string(), z.any()) }), req.body);
   if (JSON.stringify(b.stats).length > 20000) throw new HttpError(400, 'stats: too large');

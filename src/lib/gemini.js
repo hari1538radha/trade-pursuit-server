@@ -9,31 +9,94 @@ export const _setFetch = (f) => { fetcher = f || ((...a) => fetch(...a)); };
 
 const clean = (t) => String(t || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/, '');
 
-/** Ask Gemini for JSON. image: a data URL (jpeg/png/webp/heic), optional. */
+const BASE = 'https://generativelanguage.googleapis.com/v1beta';
+let working = null; // the model that last answered, so later calls go straight to it
+
+/** Readable reason from a Gemini error body */
+const reason = (status, data) => {
+  const m = data?.error?.message || `error ${status}`;
+  if (/API key not valid|API_KEY_INVALID/i.test(m)) return 'the API key is not valid. Copy it again from aistudio.google.com/apikey into GEMINI_API_KEY on Render.';
+  if (status === 403) return `access denied (${m}). Check the key isn't restricted to other APIs, and that the Generative Language API is on for its project.`;
+  return m;
+};
+const notFound = (status, data) => status === 404 || (status === 400 && /not found|is not supported|unknown name|model/i.test(data?.error?.message || ''));
+const noFreeQuota = (status, data) => status === 429 && /limit: ?0|free_tier|FreeTier/i.test(JSON.stringify(data?.error || {}));
+
+/** Flash models this key can use, newest first (Flash before Flash-Lite) */
+export async function flashModels() {
+  const res = await fetcher(`${BASE}/models?pageSize=200`, { headers: { 'x-goog-api-key': config.geminiKey }, signal: AbortSignal.timeout(15_000) });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new HttpError(res.status === 429 ? 429 : 502, `Gemini: ${reason(res.status, data)}`);
+  const ver = (n) => (n.match(/(\d+(?:\.\d+)?)/) || [0, 0])[1] * 1;
+  return (data.models || [])
+    .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+    .map((m) => m.name.replace(/^models\//, ''))
+    .filter((n) => /flash/.test(n) && !/image|tts|audio|live|embedding|thinking-exp|preview-\d{2}-\d{2}$/.test(n))
+    .sort((a, b) => Number(/lite/.test(a)) - Number(/lite/.test(b)) || ver(b) - ver(a) || a.length - b.length);
+}
+
+async function call(model, parts, json) {
+  try {
+    const res = await fetcher(`${BASE}/models/${encodeURIComponent(model)}:generateContent`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.geminiKey },
+      body: JSON.stringify({ contents: [{ role: 'user', parts }], ...(json && { generationConfig: { responseMimeType: 'application/json' } }) }),
+      signal: AbortSignal.timeout(45_000),
+    });
+    return { res, data: await res.json().catch(() => ({})) };
+  } catch (e) {
+    throw new HttpError(502, `Couldn't reach Gemini (${e.name === 'TimeoutError' ? 'timed out' : e.message})`);
+  }
+}
+
+/**
+ * Ask Gemini for JSON. image: a data URL (jpeg/png/webp/heic), optional.
+ * If the configured model is gone or has no free quota, it finds another Flash model this key can use.
+ */
 export async function askJSON(prompt, image) {
-  if (!config.geminiKey) throw new HttpError(503, 'AI is not set up yet: add GEMINI_API_KEY to the server environment');
+  if (!config.geminiKey) throw new HttpError(503, 'AI is not set up yet: add GEMINI_API_KEY to the server environment on Render, then let it redeploy');
   const parts = [{ text: prompt }];
   if (image) {
     const m = /^data:(image\/[a-z0-9.+-]+);base64,([A-Za-z0-9+/=]+)$/i.exec(image);
     if (!m) throw new HttpError(400, 'image: send a data URL (data:image/jpeg;base64,…)');
     parts.push({ inlineData: { mimeType: m[1].toLowerCase(), data: m[2] } });
   }
-  let res;
-  try {
-    res = await fetcher(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(config.geminiModel)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': config.geminiKey },
-      body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig: { responseMimeType: 'application/json' } }),
-      signal: AbortSignal.timeout(45_000),
-    });
-  } catch (e) {
-    throw new HttpError(502, `Couldn't reach Gemini (${e.name === 'TimeoutError' ? 'timed out' : e.message})`);
+  const tried = new Set();
+  let queue = [working || config.geminiModel];
+  let last = null;
+  for (let i = 0; i < 4 && queue.length; i++) {
+    const model = queue.shift();
+    if (tried.has(model)) { i--; continue; }
+    tried.add(model);
+    let { res, data } = await call(model, parts, true);
+    // Some models reject JSON mode: ask again without it
+    if (res.status === 400 && /response_?mime_?type|JSON mode/i.test(data?.error?.message || '')) ({ res, data } = await call(model, parts, false));
+    if (res.ok) {
+      working = model;
+      const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
+      try { return JSON.parse(clean(text)); } catch { throw new HttpError(502, 'Gemini answered in a shape I could not read. Try again.'); }
+    }
+    last = { status: res.status, data, model };
+    if (notFound(res.status, data) || noFreeQuota(res.status, data)) {
+      if (working === model) working = null;
+      if (!queue.length) queue = (await flashModels()).filter((x) => !tried.has(x));
+      continue;
+    }
+    break; // a real error (bad key, quota, overload): report it
   }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new HttpError(res.status === 429 ? 429 : 502, `Gemini: ${data.error?.message || `error ${res.status}`}`);
-  const text = (data.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
-  try { return JSON.parse(clean(text)); } catch { throw new HttpError(502, 'Gemini answered in a shape I could not read. Try again.'); }
+  const st = last?.status;
+  throw new HttpError(st === 429 ? 429 : st === 503 ? 503 : 502, `Gemini (${last?.model}): ${reason(st, last?.data)}`);
 }
+
+/** For the app's "Check AI" button: is the key there and does a tiny request work? */
+export async function aiStatus() {
+  if (!config.geminiKey) return { configured: false, ok: false, error: 'GEMINI_API_KEY is not set on the server (Render → Environment), or the server has not redeployed since.' };
+  try {
+    const out = await askJSON('Answer only with this JSON: {"ok":true}');
+    return { configured: true, ok: out?.ok === true, model: working };
+  } catch (e) { return { configured: true, ok: false, error: e.message, model: working }; }
+}
+export const _resetModel = () => { working = null; };
 
 const n = (v, max) => { const x = Number(v); return Number.isFinite(x) && x >= 0 ? Math.min(Math.round(x * 10) / 10, max) : 0; };
 const s = (v, max) => String(v ?? '').trim().slice(0, max);
