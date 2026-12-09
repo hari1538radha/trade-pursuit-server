@@ -88,6 +88,13 @@ const dayLog = new mongoose.Schema({
   junk: Boolean,
   meals: { breakfast: String, lunch: String, dinner: String, snacks: String },
   note: { type: String, default: '', maxlength: 1000 },
+  // Food log: each item typed or photographed; AI fills the numbers and you can correct them
+  foods: { type: [{ name: String, qty: String, meal: String, kcal: Number, protein: Number, carbs: Number, fat: Number, src: String, _id: false }], default: [] },
+  carbs: Number, fat: Number,
+  // From Apple Health (or typed): energy burned by moving and walking distance
+  activeKcal: Number, distance: Number, healthAt: String,
+  // Body measurements (cm) and body fat % from a smart scale, if you have one
+  waist: Number, neck: Number, hip: Number, bodyFat: Number,
 }, { timestamps: true });
 dayLog.index({ user: 1, date: 1 }, { unique: true });
 export const DayLog = mongoose.model('DayLog', json(dayLog));
@@ -105,4 +112,45 @@ export const Holding = mongoose.model('Holding', json(new mongoose.Schema({
   months: Number, // tenure (loans: repaid by EMI over this many months; investments: maturity)
   closed: { type: Boolean, default: false },
   note: { type: String, default: '', maxlength: 300 },
+}, { timestamps: true })));
+
+// To-dos and reminders. Repeating items keep the days they were done.
+export const Todo = mongoose.model('Todo', json(new mongoose.Schema({
+  ...own,
+  title: { type: String, required: true, maxlength: 120 },
+  note: { type: String, default: '', maxlength: 500 },
+  kind: { type: String, enum: ['todo', 'reminder'], default: 'todo' },
+  list: { type: String, default: 'Personal', maxlength: 30 }, // Trading, Learning, Health, Personal…
+  date: { type: String, default: '' }, // YYYY-MM-DD, '' = no date
+  time: { type: String, default: '' }, // HH:MM, '' = any time
+  repeat: { type: String, enum: ['none', 'daily', 'weekdays', 'weekly'], default: 'none' },
+  priority: { type: Number, min: 0, max: 2, default: 0 },
+  remind: { type: Boolean, default: false },
+  done: { type: Boolean, default: false },
+  doneOn: { type: [String], default: [] },
+  order: { type: Number, default: 0 },
+}, { timestamps: true })));
+
+// Monk mode: a 21, 30 or 90 day run of daily rules
+export const Challenge = mongoose.model('Challenge', json(new mongoose.Schema({
+  ...own,
+  name: { type: String, default: 'Monk mode', maxlength: 60 },
+  days: { type: Number, enum: [21, 30, 90], required: true },
+  start: { type: String, required: true }, // YYYY-MM-DD
+  rules: { type: [{ id: String, label: String, _id: false }], default: [] },
+  checks: { type: Map, of: [String], default: {} }, // date → ids of rules kept
+  notes: { type: Map, of: String, default: {} }, // date → a line about the day
+  why: { type: String, default: '', maxlength: 500 },
+  status: { type: String, enum: ['active', 'done', 'stopped'], default: 'active' },
+}, { timestamps: true })));
+
+// Learning: backtesting, study, courses, reading, chart review
+export const LearnLog = mongoose.model('LearnLog', json(new mongoose.Schema({
+  ...own,
+  date: { type: String, required: true },
+  kind: { type: String, enum: ['backtest', 'study', 'course', 'reading', 'review', 'other'], default: 'backtest' },
+  minutes: { type: Number, required: true },
+  topic: { type: String, default: '', maxlength: 120 },
+  trades: Number, wins: Number, r: Number, // backtest sample
+  note: { type: String, default: '', maxlength: 1000 },
 }, { timestamps: true })));
