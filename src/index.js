@@ -24,3 +24,8 @@ setInterval(() => fxStrength().catch(() => {}), 5 * 60_000);
 // Server-side option-chain recorder (Sensibull, 3s, market hours)
 const { startRecorder } = await import('./lib/market/recorder.js');
 startRecorder();
+
+// To-do reminders as phone notifications (Web Push): checked every minute while the server is awake
+const { sendDueReminders, pushReady } = await import('./lib/push.js');
+if (pushReady()) setInterval(() => sendDueReminders().catch((e) => console.error('reminders:', e.message)), 60_000);
+else console.log('Reminder notifications are off: set VAPID_PUBLIC_KEY and VAPID_PRIVATE_KEY (npm run vapid)');

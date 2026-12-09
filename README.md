@@ -67,3 +67,9 @@ Each user can make up to 60 AI calls an hour. Without a key the rest of the app 
 
 ## iPhone app
 Requests from the iPhone app (origin `capacitor://localhost`) are always allowed; no `CLIENT_ORIGIN` change is needed.
+
+## Reminder notifications (optional)
+To-dos with "Remind me" and a time are sent as phone notifications through Web Push (works for the iPhone Home Screen app on iOS 16.4+ and desktop browsers).
+1. Run `npm run vapid` once and copy the two lines into Render → Environment (`VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`). Optionally set `VAPID_SUBJECT=mailto:you@example.com`.
+   Keep the same pair forever: changing them turns reminders off on every phone until each one taps Enable again.
+2. The server checks every minute while it's awake. On the free plan, keep it awake with a pinger hitting `/api/health` every 10 minutes (cron-job.org is free). Anything missed while asleep is sent if the server wakes within 15 minutes.

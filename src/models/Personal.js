@@ -129,6 +129,7 @@ export const Todo = mongoose.model('Todo', json(new mongoose.Schema({
   done: { type: Boolean, default: false },
   doneOn: { type: [String], default: [] },
   order: { type: Number, default: 0 },
+  pushedAt: { type: String, default: '' }, // 'YYYY-MM-DD HH:MM' of the last phone notification sent
 }, { timestamps: true })));
 
 // Monk mode: a 21, 30 or 90 day run of daily rules

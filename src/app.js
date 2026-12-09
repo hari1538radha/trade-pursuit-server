@@ -23,6 +23,7 @@ import personalRoutes from './routes/personal.js';
 import terminalRoutes from './routes/terminal.js';
 import activityRoutes from './routes/activity.js';
 import leaderboardRoutes from './routes/leaderboard.js';
+import pushRoutes from './routes/push.js';
 import { getNews } from './lib/news.js';
 import { HttpError } from './lib/http.js';
 
@@ -58,6 +59,7 @@ export function createApp() {
   app.use('/api/accounts', requireAuth, accountRoutes);
   app.use('/api/plans', requireAuth, planRoutes);
   app.use('/api/activity', requireAuth, activityRoutes); // usage log (super admin reads it)
+  app.use('/api/push', requireAuth, pushRoutes); // reminder notifications for this device
   app.use('/api/leaderboard', requireAuth, leaderboardRoutes); // funded account standings, everyone
   // Admin-only areas
   // (each admin sees only the sections the super admin has given them; the super admin sees all)
