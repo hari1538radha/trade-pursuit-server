@@ -36,6 +36,7 @@ const originRules = config.clientOrigins.map((o) =>
 );
 const corsOrigin = (origin, cb) => {
   if (!origin) return cb(null, true); // curl, health checks
+  if (origin === 'capacitor://localhost') return cb(null, true); // the iPhone app (Capacitor)
   const ok = originRules.some((r) => (typeof r === 'string' ? r === origin : r.test(origin)));
   cb(null, ok);
 };

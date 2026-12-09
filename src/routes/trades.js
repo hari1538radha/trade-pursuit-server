@@ -8,7 +8,7 @@ const num = z.coerce.number().finite().optional().nullable();
 const strs = z.array(z.string().max(60)).max(30).optional();
 const leg = z.array(z.object({ price: num, size: num })).max(20).optional();
 
-export const tradeInput = z.object({
+const tradeBase = z.object({
   mode: z.enum(['live', 'paper']).optional(),
   noTrade: z.boolean().optional(),
   date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -34,7 +34,21 @@ export const tradeInput = z.object({
   notes: z.string().max(5000).optional().nullable(),
   images: z.array(z.string().max(1_500_000)).max(6).optional(),
   checklist: z.array(z.boolean()).max(20).optional(),
+  market: z.enum(['GLOBAL', 'IN']).optional(),
+  india: z.object({
+    segment: z.enum(['equity', 'futures', 'options']),
+    product: z.enum(['MIS', 'CNC', 'NRML']).optional(),
+    exchange: z.enum(['NSE', 'BSE']).optional(),
+    underlying: z.string().trim().toUpperCase().max(30).optional(),
+    expiry: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+    strike: num, optionType: z.enum(['CE', 'PE']).optional().nullable(),
+    lots: num, lotSize: num, qty: num, gross: num,
+    charges: z.object({ brokerage: num, stt: num, exchange: num, sebi: num, stamp: num, gst: num, total: num }).optional(),
+    broker: z.string().max(30).optional(),
+  }).optional().nullable(),
+  ruleBreak: z.string().max(300).optional(),
 });
+export const tradeInput = tradeBase.refine((t) => t.market !== 'IN' || t.noTrade || t.india, { message: 'Indian trades need segment details', path: ['india'] });
 
 r.get('/', async (req, res) => {
   const q = { user: req.userId };
@@ -71,7 +85,7 @@ r.get('/:id', async (req, res) => {
 });
 
 r.put('/:id', async (req, res) => {
-  const data = parse(tradeInput.partial(), req.body);
+  const data = parse(tradeBase.partial(), req.body);
   const trade = await Trade.findOneAndUpdate({ _id: req.params.id, user: req.userId }, { $set: data }, { new: true, runValidators: true });
   if (!trade) throw new HttpError(404, 'Trade not found');
   res.json({ trade });

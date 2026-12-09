@@ -59,3 +59,11 @@ Free services sleep after 15 minutes idle and take about a minute to wake on the
 The news endpoint reads the free Forex Factory weekly calendar export and caches it for 30 minutes, so the Render service needs outbound internet access (it has it by default).
 
 Prop firm rules live in `src/data/firms.json`.
+
+## AI (optional)
+The food log (calories and macros from a typed meal or a photo) and the coach review on the Discipline page use Google Gemini.
+Add `GEMINI_API_KEY` (from https://aistudio.google.com/apikey) in Render → Environment. `GEMINI_MODEL` defaults to `gemini-3.8-flash`.
+Each user can make up to 60 AI calls an hour. Without a key the rest of the app works and those two buttons explain what's missing.
+
+## iPhone app
+Requests from the iPhone app (origin `capacitor://localhost`) are always allowed; no `CLIENT_ORIGIN` change is needed.

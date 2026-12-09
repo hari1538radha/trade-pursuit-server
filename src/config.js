@@ -11,6 +11,9 @@ export const config = {
   adminUsernames: (process.env.ADMIN_USERNAMES || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
   // The super admin: the only account that can make admins and choose what each admin can open.
   // Defaults to the owner's username; SUPER_ADMINS (comma-separated) overrides it.
+  // Google Gemini for the food log (calories from a typed meal or a photo) and the coach review
+  geminiKey: process.env.GEMINI_API_KEY || '',
+  geminiModel: process.env.GEMINI_MODEL || 'gemini-3.8-flash',
   superAdmins: (process.env.SUPER_ADMINS || 'hari1234').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
 };
 

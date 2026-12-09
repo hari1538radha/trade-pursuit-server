@@ -42,12 +42,33 @@ const tradeSchema = new mongoose.Schema(
     notes: { type: String, maxlength: 5000 },
     images: { type: [String], validate: (v) => v.length <= 6 }, // URLs or small data URLs
     checklist: [Boolean],
+    // Indian market (NSE/BSE) trades: P&L is in ₹ and kept apart from the USD journal
+    market: { type: String, enum: ['GLOBAL', 'IN'], default: 'GLOBAL' },
+    india: {
+      segment: { type: String, enum: ['equity', 'futures', 'options'] },
+      product: { type: String, enum: ['MIS', 'CNC', 'NRML'] }, // intraday, delivery, carry-forward
+      exchange: { type: String, enum: ['NSE', 'BSE'] },
+      underlying: String, // NIFTY, BANKNIFTY, RELIANCE…
+      expiry: String, // YYYY-MM-DD
+      strike: Number,
+      optionType: { type: String, enum: ['CE', 'PE'] },
+      lots: Number,
+      lotSize: Number,
+      qty: Number, // shares, or lots × lot size
+      gross: Number, // ₹ before charges
+      charges: { brokerage: Number, stt: Number, exchange: Number, sebi: Number, stamp: Number, gst: Number, total: Number, _id: false },
+      broker: String,
+      _id: false,
+    },
+    // Logged while a guardrail was locked: the reason typed to go past it
+    ruleBreak: { type: String, default: '' },
   },
   { timestamps: true }
 );
 
 tradeSchema.index({ user: 1, date: -1, createdAt: -1 });
 tradeSchema.index({ user: 1, accounts: 1 });
+tradeSchema.index({ user: 1, market: 1, date: -1 });
 
 tradeSchema.set('toJSON', {
   transform: (_d, r) => {

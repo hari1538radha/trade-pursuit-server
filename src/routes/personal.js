@@ -1,7 +1,9 @@
 // Admin-only personal tracking API (mounted behind requireAdmin).
 import { Router } from 'express';
 import { z } from 'zod';
-import { FinEntry, Emi, PropPurchase, PropPayout, PropUpcoming, DayLog, Holding } from '../models/Personal.js';
+import rateLimit from 'express-rate-limit';
+import { FinEntry, Emi, PropPurchase, PropPayout, PropUpcoming, DayLog, Holding, Todo, Challenge, LearnLog } from '../models/Personal.js';
+import { askJSON, FOOD_PROMPT, tidyFood, REVIEW_PROMPT, tidyReview } from '../lib/gemini.js';
 import { HttpError, parse, isObjectId } from '../lib/http.js';
 import { requireSuper } from '../middleware/auth.js';
 import { REVIEW_SOURCE, REVIEW_PURCHASES, REVIEW_PAYOUTS } from '../data/payoutReview.js';
@@ -63,6 +65,13 @@ export const daySchema = z.object({
   junk: z.boolean().nullable().optional(),
   meals: z.object({ breakfast: str(300).optional(), lunch: str(300).optional(), dinner: str(300).optional(), snacks: str(300).optional() }).optional(),
   note: str(1000).optional(),
+  foods: z.array(z.object({
+    name: str(80), qty: str(60).optional(), meal: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).optional(),
+    kcal: num.min(0).max(5000), protein: num.min(0).max(400).optional(), carbs: num.min(0).max(800).optional(), fat: num.min(0).max(400).optional(),
+    src: z.enum(['ai', 'manual']).optional(),
+  })).max(60).optional(),
+  carbs: n0, fat: n0, activeKcal: n0, distance: n0, healthAt: str(30).optional(),
+  waist: n0, neck: n0, hip: n0, bodyFat: n0,
 });
 
 crud(r, '/money/entries', FinEntry, entrySchema);
@@ -147,6 +156,58 @@ r.put('/life/days/:date', async (req, res) => {
   }
   const d = await DayLog.findOneAndUpdate({ user: req.userId, date }, { $set: set }, { new: true, upsert: true, setDefaultsOnInsert: true });
   res.json({ item: d.toJSON() });
+});
+
+// To-dos and reminders
+const hm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+export const todoSchema = z.object({
+  title: str(120).min(1), note: str(500).optional(), kind: z.enum(['todo', 'reminder']).optional(), list: str(30).optional(),
+  date: z.union([ymd, z.literal('')]).optional(), time: z.union([hm, z.literal('')]).optional(),
+  repeat: z.enum(['none', 'daily', 'weekdays', 'weekly']).optional(), priority: z.number().int().min(0).max(2).optional(),
+  remind: z.boolean().optional(), done: z.boolean().optional(), doneOn: z.array(ymd).max(4000).optional(), order: num.optional(),
+});
+crud(r, '/life/todos', Todo, todoSchema, { done: 1, order: 1, date: 1, time: 1, createdAt: 1 });
+
+// Monk mode challenges
+const ruleSchema = z.object({ id: str(20).min(1), label: str(80).min(1) });
+export const challengeSchema = z.object({
+  name: str(60).optional(), days: z.union([z.literal(21), z.literal(30), z.literal(90)]), start: ymd,
+  rules: z.array(ruleSchema).min(1).max(15), why: str(500).optional(), status: z.enum(['active', 'done', 'stopped']).optional(),
+});
+crud(r, '/life/challenges', Challenge, challengeSchema, { createdAt: -1 });
+// Tick one day: which rules you kept, and a line about the day
+r.put('/life/challenges/:id/days/:date', async (req, res) => {
+  if (!isObjectId(req.params.id)) throw new HttpError(404, 'Not found');
+  const date = parse(ymd, req.params.date);
+  const b = parse(z.object({ kept: z.array(str(20)).max(15).optional(), note: str(500).optional() }), req.body);
+  const set = {};
+  if (b.kept) set[`checks.${date}`] = [...new Set(b.kept)];
+  if (b.note != null) set[`notes.${date}`] = b.note;
+  const d = await Challenge.findOneAndUpdate({ _id: req.params.id, user: req.userId }, { $set: set }, { new: true });
+  if (!d) throw new HttpError(404, 'Not found');
+  res.json({ item: d.toJSON() });
+});
+
+// Learning log: backtesting, study and screen time spent getting better
+export const learnSchema = z.object({
+  date: ymd, kind: z.enum(['backtest', 'study', 'course', 'reading', 'review', 'other']).optional(),
+  minutes: num.min(1).max(1440), topic: str(120).optional(),
+  trades: num.min(0).max(10000).nullable().optional(), wins: num.min(0).max(10000).nullable().optional(), r: num.nullable().optional(),
+  note: str(1000).optional(),
+});
+crud(r, '/life/learn', LearnLog, learnSchema);
+
+// AI (Gemini): at most 60 calls an hour each
+const aiLimit = rateLimit({ windowMs: 60 * 60 * 1000, limit: 60, keyGenerator: (req) => String(req.userId), standardHeaders: 'draft-8', legacyHeaders: false, message: { error: 'That is a lot of AI calls this hour. Try again later.' } });
+r.post('/life/food-ai', aiLimit, async (req, res) => {
+  const b = parse(z.object({ text: str(600).optional(), image: z.string().max(4_000_000).optional(), meal: z.enum(['breakfast', 'lunch', 'dinner', 'snacks']).optional() })
+    .refine((x) => x.text || x.image, 'Type the meal or add a photo'), req.body);
+  res.json(tidyFood(await askJSON(FOOD_PROMPT(b.text) + (b.meal ? `\nThis was ${b.meal}.` : ''), b.image), b.meal));
+});
+r.post('/life/ai-review', aiLimit, async (req, res) => {
+  const b = parse(z.object({ stats: z.record(z.string(), z.any()) }), req.body);
+  if (JSON.stringify(b.stats).length > 20000) throw new HttpError(400, 'stats: too large');
+  res.json(tidyReview(await askJSON(REVIEW_PROMPT(b.stats))));
 });
 
 export default r;
