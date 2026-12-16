@@ -1,3 +1,4 @@
+import { contractInput, contractDocument } from '../lib/contracts.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import { Trade } from '../models/Trade.js';
@@ -52,14 +53,19 @@ export const tradeInput = tradeBase.refine((t) => t.market !== 'IN' || t.noTrade
 
 r.get('/', async (req, res) => {
   const q = { user: req.userId };
+  // Older clients only understand executed global and Indian trades.
+  if (req.query.includeContracts !== '1') {
+    q.market = { $ne: 'US' };
+    q['contract.status'] = { $ne: 'planned' };
+  }
   const { from, to, mode, account } = req.query;
   if (mode === 'live' || mode === 'paper') q.mode = mode;
   if (from || to) q.date = { ...(from && { $gte: String(from) }), ...(to && { $lte: String(to) }) };
   if (account && isObjectId(String(account))) q.accounts = account;
-  const limit = Math.min(Number(req.query.limit) || 5000, 5000);
-  const skip = Math.max(Number(req.query.skip) || 0, 0);
+  const limit = Math.max(1, Math.min(Math.trunc(Number(req.query.limit)) || 5000, 5000));
+  const skip = Math.max(0, Math.min(Math.trunc(Number(req.query.skip)) || 0, Number.MAX_SAFE_INTEGER));
   const [trades, total] = await Promise.all([
-    Trade.find(q).sort({ date: -1, createdAt: -1 }).skip(skip).limit(limit),
+    Trade.find(q).sort({ date: -1, createdAt: -1, _id: -1 }).skip(skip).limit(limit),
     Trade.countDocuments(q),
   ]);
   res.json({ trades, total });
@@ -78,6 +84,28 @@ r.post('/bulk', async (req, res) => {
   res.status(201).json({ inserted: docs.length });
 });
 
+// A dedicated endpoint prevents older servers from silently accepting a plan as a trade.
+r.post('/contracts', async (req, res) => {
+  const data = contractDocument(parse(contractInput,req.body));
+  const trade = await Trade.create({ ...data, user: req.userId });
+  res.status(201).json({ trade });
+});
+
+r.put('/contracts/:id', async (req, res) => {
+  if (!isObjectId(req.params.id)) throw new HttpError(400, 'Invalid contract ID');
+  const data = parse(contractInput, req.body);
+  const query = { _id: req.params.id, user: req.userId, market: data.market, mode: data.mode };
+  const prior = await Trade.findOne({ ...query, 'contract.status': { $exists: true } }).lean();
+  if (!prior) throw new HttpError(404, 'Contract not found');
+  if (prior.contract.status === 'closed' && data.contract.status !== 'closed')
+    throw new HttpError(409,'A closed trade cannot be converted back into a plan');
+  const trade = await Trade.findOneAndUpdate(
+    { ...query, updatedAt: prior.updatedAt, 'contract.status': prior.contract.status },
+    { $set: contractDocument(data,prior) }, { new: true, runValidators: true });
+  if (!trade) throw new HttpError(409,'The trade changed. Refresh and try again.');
+  res.json({ trade });
+});
+
 r.get('/:id', async (req, res) => {
   const trade = await Trade.findOne({ _id: req.params.id, user: req.userId });
   if (!trade) throw new HttpError(404, 'Trade not found');
@@ -86,7 +114,7 @@ r.get('/:id', async (req, res) => {
 
 r.put('/:id', async (req, res) => {
   const data = parse(tradeBase.partial(), req.body);
-  const trade = await Trade.findOneAndUpdate({ _id: req.params.id, user: req.userId }, { $set: data }, { new: true, runValidators: true });
+  const trade = await Trade.findOneAndUpdate({ _id: req.params.id, user: req.userId, contract: { $exists: false } }, { $set: data }, { new: true, runValidators: true });
   if (!trade) throw new HttpError(404, 'Trade not found');
   res.json({ trade });
 });

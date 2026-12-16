@@ -38,6 +38,7 @@ const userSchema = new mongoose.Schema(
         maxLossStreak: { type: Number, default: 2 }, // losses in a row before a forced break
         cooldownMin: { type: Number, default: 30 },
       },
+      progressGoals: { type: mongoose.Schema.Types.Mixed, default: undefined },
       hiddenPages: { type: [String], default: undefined }, // My pages: pages switched off in the menus
       home: { type: mongoose.Schema.Types.Mixed, default: undefined }, // Home sections: order and which are hidden
       india: { type: mongoose.Schema.Types.Mixed, default: undefined }, // Indian broker fees

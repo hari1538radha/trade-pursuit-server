@@ -1,3 +1,4 @@
+import { progressGoals } from '../lib/contracts.js';
 import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import rateLimit from 'express-rate-limit';
@@ -57,6 +58,9 @@ const profile = z.object({
 r.patch('/me', requireAuth, async (req, res) => {
   const body = parse(profile, req.body);
   const set = {};
+  if (body.settings?.progressGoals !== undefined) {
+    body.settings.progressGoals = parse(progressGoals, body.settings.progressGoals);
+  }
   if (body.displayName !== undefined) set.displayName = body.displayName;
   if (body.bio !== undefined) set.bio = body.bio;
   for (const [k, v] of Object.entries(body.settings || {})) set[`settings.${k}`] = v;
