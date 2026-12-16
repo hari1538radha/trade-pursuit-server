@@ -43,7 +43,17 @@ const tradeSchema = new mongoose.Schema(
     images: { type: [String], validate: (v) => v.length <= 6 }, // URLs or small data URLs
     checklist: [Boolean],
     // Indian market (NSE/BSE) trades: P&L is in ₹ and kept apart from the USD journal
-    market: { type: String, enum: ['GLOBAL', 'IN'], default: 'GLOBAL' },
+    market: { type: String, enum: ['GLOBAL', 'IN', 'US'], default: 'GLOBAL' },
+    contract: {
+      type: new mongoose.Schema({
+        status: { type: String, enum: ['planned','closed'], required: true },
+        segment: { type: String, enum: ['options','futures'], required: true },
+        expiry: String, strike: Number, right: {type:String, enum:['call','put']},
+        contracts: Number, multiplier: Number, gross: Number, fees: Number,
+        feeSource: String, product: String, exchange: String,
+        original: { date: String, entry: Number, stopLoss: Number, target: Number, notes: String },
+      }, { _id: false }), default: undefined,
+    },
     india: {
       segment: { type: String, enum: ['equity', 'futures', 'options'] },
       product: { type: String, enum: ['MIS', 'CNC', 'NRML'] }, // intraday, delivery, carry-forward
@@ -66,7 +76,7 @@ const tradeSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-tradeSchema.index({ user: 1, date: -1, createdAt: -1 });
+tradeSchema.index({ user: 1, date: -1, createdAt: -1, _id: -1 });
 tradeSchema.index({ user: 1, accounts: 1 });
 tradeSchema.index({ user: 1, market: 1, date: -1 });
 

@@ -23,7 +23,7 @@ r.get('/users', async (req, res, next) => (req.role === 'superadmin' ? next() : 
   const [users, stats] = await Promise.all([
     User.find().sort({ createdAt: 1 }).lean(),
     Trade.aggregate([
-      { $match: { noTrade: { $ne: true } } },
+      { $match: { noTrade: { $ne: true }, market: { $ne: 'IN' }, 'contract.status': { $ne: 'planned' } } },
       { $group: {
         _id: { user: '$user', mode: '$mode' },
         trades: { $sum: 1 }, pnl: { $sum: '$pnl' },
@@ -59,14 +59,16 @@ r.get('/users/:id', traders, async (req, res) => {
   if (!user) throw new HttpError(404, 'Trader not found');
   const [accounts, trades, plans] = await Promise.all([
     Account.find({ user: id }).sort({ createdAt: 1 }).lean(),
-    Trade.find({ user: id }).sort({ date: -1, entryTime: -1, createdAt: -1 }).limit(5000).select('-images').lean(),
+    Trade.find({ user: id, 'contract.status': { $ne: 'planned' } }).sort({ date: -1, entryTime: -1, createdAt: -1 }).limit(5000).select('-images').lean(),
     DailyPlan.find({ user: id }).sort({ date: -1 }).limit(30).select('-images').lean(),
   ]);
   const clean = (x) => { const { _id, __v, user: _u, ...rest } = x; return { id: String(_id), ...rest }; };
   res.json({
     user: { id: String(user._id), username: user.username, displayName: user.displayName || user.username, role: roleFor(user), joined: user.createdAt, bio: user.bio, goals: user.goals, settings: { breakEven: user.settings?.breakEven || 0, donts: user.settings?.donts || [], guardrails: user.settings?.guardrails } },
     accounts: accounts.map(clean),
-    trades: trades.map((t) => ({ ...clean(t), accounts: (t.accounts || []).map(String) })),
+    // Keep the previous USD payload safe for clients that predate separate currency books.
+    trades: trades.filter(t => t.market !== 'IN').map((t) => ({ ...clean(t), accounts: (t.accounts || []).map(String) })),
+    indiaTrades: trades.filter(t => t.market === 'IN').map(clean),
     plans: plans.map(clean),
   });
 });
