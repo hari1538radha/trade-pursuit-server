@@ -1,6 +1,8 @@
 import { z } from 'zod';
 
 const price = z.number().finite().min(0).max(1e9);
+const tags = z.array(z.string().trim().min(1).max(60)).max(30).optional();
+const excursion = z.number().finite().min(0).max(1e12).nullable().optional();
 const count = z.number().int().positive().max(1e6);
 const round = (n) => Math.round(n * 100) / 100;
 
@@ -19,6 +21,12 @@ export const contractInput = z
     exitTime: z.union([z.iso.time({ precision: -1 }), z.literal('')]).optional(),
     playbook: z.string().trim().max(60),
     notes: z.string().max(5000),
+    confluences: tags,
+    emotionsPos: tags,
+    emotionsNeg: tags,
+    exitHow: z.enum(['', 'sl', 'tp', 'manual', 'be']).optional(),
+    mae: excursion,
+    mfe: excursion,
     followedPlan: z.boolean(),
     ruleBreak: z.string().max(300).optional(),
     grade: z.enum(['', 'A+', 'A', 'B', 'C', 'F']).optional(),

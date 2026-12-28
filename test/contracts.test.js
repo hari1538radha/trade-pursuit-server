@@ -85,3 +85,15 @@ test('Progress targets are scoped by ledger and mode', () => {
   assert.equal(progressGoals.safeParse({ 'live-any': target }).success, false);
   assert.equal(progressGoals.safeParse({ 'live-IN': { ...target, amount: -1 } }).success, false);
 });
+test('Journal signals persist from a plan to a closed contract with execution fields', async () => {
+  const plan = contractDocument({ ...withContract({status:'planned'}), exit:null, confluences:['1m BOS','15m bias aligned'] });
+  const closed = contractDocument({ ...base, confluences:plan.confluences, emotionsPos:['Calm'], emotionsNeg:[], mae:12, mfe:200, exitHow:'manual' }, plan);
+  const saved = new Trade({ ...closed, user:'012345678901234567890123' });
+  await saved.validate();
+  assert.deepEqual([...saved.confluences], ['1m BOS','15m bias aligned']);
+  assert.equal(saved.mfe,200);
+  assert.equal(saved.exitHow,'manual');
+  assert.equal(saved.pnl,188.75);
+  assert.equal(contractInput.safeParse({...base,mae:-1}).success,false);
+  assert.equal(contractInput.safeParse({...base,confluences:Array(31).fill('tag')}).success,false);
+});
